@@ -137,3 +137,8 @@
 - GUI「工作列」頁籤改為 6 個下拉選單；`--set` 保留 `align`、`combine`、`combine-other`、`small-icons`、`task-view`、`resume`。
 - 若使用 `--set search=...` 或 `widgets=...`，現在會視為未知設定（exit code 1）。
 - 以上設定請在「設定 > 個人化 > 工作列」手動變更。
+
+### 補充：相關程式碼一併移除
+
+- 移除 `search`、`widgets` 專用的程式碼：`Choice.Key` 欄位（只有搜尋使用不同機碼）、CLI 與 GUI 的「受 Windows 保護、寫入被拒」處理、exit code 4、開啟 `ms-settings:taskbar` 的詢問視窗。
+- 因此前述「工作列：搜尋、工作檢視、小工具、繼續」一節中，與 `search`、`widgets`、exit code 4、被拒處理相關的描述已不適用；現行 exit code 為 0 到 3。

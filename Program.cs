@@ -58,7 +58,7 @@ record Item(string Name, string Alias, string Path, string Value, int ShownVal, 
 
 // 下拉式選項：登錄 DWORD 值（HKCU\...\Explorer\Advanced）與其可選項
 record Opt(string Label, string Cli, int Val);
-record Choice(string Name, string Alias, string ValueName, int Default, Opt[] Opts, string Key = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+record Choice(string Name, string Alias, string ValueName, int Default, Opt[] Opts);
 
 class MainForm : Form
 {
@@ -99,9 +99,9 @@ class MainForm : Form
         new("繼續", "resume", "IsEnabled", 1, OnOff),
     };
     static bool TaskbarAvailable => Environment.OSVersion.Version.Build >= 22000;
-    static int ChoiceVal(Choice c) { using var k = Registry.CurrentUser.OpenSubKey(c.Key); return k?.GetValue(c.ValueName) is int v ? v : c.Default; }
+    static int ChoiceVal(Choice c) { using var k = Registry.CurrentUser.OpenSubKey(AdvKey); return k?.GetValue(c.ValueName) is int v ? v : c.Default; }
     static Opt CurOpt(Choice c) { int v = ChoiceVal(c); return c.Opts.FirstOrDefault(o => o.Val == v) ?? c.Opts.First(o => o.Val == c.Default); }
-    static void SetChoice(Choice c, int v) { using var k = Registry.CurrentUser.CreateSubKey(c.Key); k.SetValue(c.ValueName, v, RegistryValueKind.DWord); }
+    static void SetChoice(Choice c, int v) { using var k = Registry.CurrentUser.CreateSubKey(AdvKey); k.SetValue(c.ValueName, v, RegistryValueKind.DWord); }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint SendMessageTimeout(nint h, int msg, nint w, string l, int f, int t, out nint r);
     static void NotifyTaskbar() => SendMessageTimeout((nint)0xFFFF, 0x1A, 0, "TraySettings", 2, 3000, out _); // WM_SETTINGCHANGE
     readonly ComboBox[] combos = new ComboBox[Choices.Length];
@@ -256,23 +256,17 @@ class MainForm : Form
             }
         }
         bool taskbarChanged = false;
-        int blocked = 0;
         foreach (var kv in sets)
         {
             if (!TaskbarAvailable) { Console.Error.WriteLine($"{kv.Key.Alias}: not available on this system, skipped"); continue; }
-            try { SetChoice(kv.Key, kv.Value); taskbarChanged = true; }
-            catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException)
-            {
-                blocked++;
-                Console.Error.WriteLine($"{kv.Key.Alias}: write blocked by Windows (protected setting). Change it in Settings > Personalization > Taskbar (ms-settings:taskbar).");
-            }
+            SetChoice(kv.Key, kv.Value);
+            taskbarChanged = true;
         }
         if (want.Count > 0 || taskbarChanged) Notify();
         if (taskbarChanged) NotifyTaskbar();
         if (!quiet && (taskbarChanged || want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly))))
             Console.WriteLine("Restart Explorer (or sign out) for the change to take effect.");
         bool noChange = want.Count == 0 && sets.Count == 0;
-        if (blocked > 0) return 4;
         if (status || noChange)
             foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(!Available(it) ? "unavailable" : it.Lnk != null ? "shortcut" : Has(it) ? "configured" : "default")}");
         if (status || noChange)
@@ -402,7 +396,6 @@ class MainForm : Form
     bool Apply()
     {
         bool classicChanged = false, taskbarChanged = false;
-        var blockedNames = new List<string>();
         try
         {
             for (int i = 0; i < Items.Length; i++)
@@ -423,12 +416,9 @@ class MainForm : Form
             if (!combos[j].Enabled) continue;
             var opt = Choices[j].Opts[combos[j].SelectedIndex];
             if (opt.Val == ChoiceVal(Choices[j])) continue;
-            try { SetChoice(Choices[j], opt.Val); taskbarChanged = true; }
-            catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { blockedNames.Add(Choices[j].Name); }
+            SetChoice(Choices[j], opt.Val);
+            taskbarChanged = true;
         }
-        if (blockedNames.Count > 0 && MessageBox.Show("以下項目受 Windows 保護，無法由本程式變更：\n\n  " + string.Join("\n  ", blockedNames) +
-                "\n\n請改在「設定 > 個人化 > 工作列」變更。現在開啟該頁面嗎？", "無法寫入", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
-            System.Diagnostics.Process.Start("ms-settings:taskbar");
         Notify();
         if (taskbarChanged) NotifyTaskbar();
         RefreshStatus();

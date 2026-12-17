@@ -87,7 +87,7 @@ DesktopIcons_x64.exe [options]
 | `task-view` | `on`、`off` | 工作檢視 | `ShowTaskViewButton`：1 開、0 關 | `on` |
 | `resume` | `on`、`off` | 繼續（可用時應用程式顯示徽章通知） | `IsEnabled`（位於 `Explorer\Advanced`）：1 開、0 關 | `on` |
 
-`always` = 一律、`full` = 工作列已滿時、`never` = 永不；`on` = 開啟、`off` = 關閉。（搜尋、小工具受 Windows 保護，一般程式寫不進去，本工具不提供。）`small-icons` 的 0 與 2 取自網路資料，本機只驗證過 1（永不）。寫入後會廣播 `TraySettings` 設定變更，但仍建議重啟檔案總管或登出。
+`always` = 一律、`full` = 工作列已滿時、`never` = 永不；`on` = 開啟、`off` = 關閉。`small-icons` 的 0 與 2 取自網路資料，本機只驗證過 1（永不）。寫入後會廣播 `TraySettings` 設定變更，但仍建議重啟檔案總管或登出。
 
 `resume` 的 `IsEnabled` 取自網路資料，本機只確認 0 = 關閉與設定畫面一致，1 = 開啟未驗證。
 
@@ -143,7 +143,6 @@ shortcuts enabled: user=0/6 all-users=0/6 (none enabled)
 | 1 | 參數錯誤（未知項目、值不合法、缺少參數值） |
 | 2 | 環境檢查失敗（見「系統需求」） |
 | 3 | 寫入所有使用者桌面被拒（需系統管理員） |
-| 4 | 工作列設定寫入被拒（其餘設定已寫入） |
 
 ### 使用範例
 
