@@ -130,3 +130,10 @@
 - `DesktopIcons_x64.csproj` 設定 `OutputPath=publish\`，並關閉附加目標框架／RID 子資料夾，所有組態建置後 exe 只會出現在 `publish\DesktopIcons_x64.exe`（`obj\` 為中間檔，不再有 `bin\`）。
 - 設定 `GenerateSupportedRuntime=false`，不再產生 `DesktopIcons_x64.exe.config`，輸出資料夾只有 exe。
 - 不需再手動複製 exe。
+
+## 移除工作列「搜尋」「小工具」
+
+- 移除 `search`、`widgets`：`SearchboxTaskbarMode`、`TaskbarDa` 受 Windows 保護，一般程式寫入會被拒，本工具無法可靠提供，故取消。
+- GUI「工作列」頁籤改為 6 個下拉選單；`--set` 保留 `align`、`combine`、`combine-other`、`small-icons`、`task-view`、`resume`。
+- 若使用 `--set search=...` 或 `widgets=...`，現在會視為未知設定（exit code 1）。
+- 以上設定請在「設定 > 個人化 > 工作列」手動變更。

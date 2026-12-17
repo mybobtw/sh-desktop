@@ -94,11 +94,8 @@ class MainForm : Form
         new("合併工作列按鈕並隱藏標籤", "combine", "TaskbarGlomLevel", 0, Glom),
         new("合併其他工作列上的標籤", "combine-other", "MMTaskbarGlomLevel", 0, Glom),
         new("顯示較小的應用程式圖示", "small-icons", "IconSizePreference", 1, new Opt[] { new("一律", "always", 0), new("工作列已滿時", "full", 2), new("永不", "never", 1) }),
-        // 工作列項目。search 與 widgets 受 Windows 保護，一般程式可能寫入被拒
-        new("搜尋", "search", "SearchboxTaskbarMode", 2, new Opt[] { new("隱藏", "hidden", 0), new("僅搜尋圖示", "icon", 1), new("搜尋方塊", "box", 2), new("搜尋圖示和標籤", "icon-label", 3) },
-            @"Software\Microsoft\Windows\CurrentVersion\Search"),
+        // 工作列項目
         new("工作檢視", "task-view", "ShowTaskViewButton", 1, OnOff),
-        new("小工具", "widgets", "TaskbarDa", 1, OnOff),
         new("繼續", "resume", "IsEnabled", 1, OnOff),
     };
     static bool TaskbarAvailable => Environment.OSVersion.Version.Build >= 22000;
@@ -149,9 +146,7 @@ class MainForm : Form
         "  combine=always|full|never           Combine taskbar buttons and hide labels\n" +
         "  combine-other=always|full|never     Same, for other taskbars\n" +
         "  small-icons=always|full|never       Show smaller taskbar buttons\n" +
-        "  search=hidden|icon|box|icon-label   Taskbar search (may be blocked by Windows)\n" +
         "  task-view=on|off                    Task View button\n" +
-        "  widgets=on|off                      Widgets button (may be blocked by Windows)\n" +
         "  resume=on|off                       Resume badge notifications\n" +
         "\n" +
         "Other:\n" +
