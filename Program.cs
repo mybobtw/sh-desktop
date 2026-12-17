@@ -120,6 +120,7 @@ class MainForm : Form
         "  --show <items>      Show items (comma-separated)\n" +
         "  --hide <items>      Hide items (comma-separated)\n" +
         "  --set <name=value>  Set a Windows 11 taskbar option (comma-separated, see below)\n" +
+        "  --version, -v       Show the product version\n" +
         "  --quiet, -q         Suppress hints after a change (errors and --status output are still shown)\n" +
         "  --scope <user|all>  Desktop shortcut scope: current user (default) or all users (needs admin)\n" +
         "  --help, -h, -?, /?  Show this help\n" +
@@ -211,6 +212,13 @@ class MainForm : Form
         {
             string o = a[n].ToLowerInvariant();
             if (o is "--help" or "-h" or "-?" or "/?") { Console.WriteLine(Usage); return 0; }
+            if (o is "--version" or "-v")
+            {
+                var ver = (System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
+                    System.Reflection.Assembly.GetExecutingAssembly(), typeof(System.Reflection.AssemblyInformationalVersionAttribute))!;
+                Console.WriteLine("DesktopIcons_x64 " + ver.InformationalVersion);
+                return 0;
+            }
             if (o is "--status" or "-s") { status = true; continue; }
             if (o is "--quiet" or "-q") { quiet = true; continue; }
             if (o == "--set" && n + 1 < a.Length)

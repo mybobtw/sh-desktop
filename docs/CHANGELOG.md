@@ -142,3 +142,11 @@
 
 - 移除 `search`、`widgets` 專用的程式碼：`Choice.Key` 欄位（只有搜尋使用不同機碼）、CLI 與 GUI 的「受 Windows 保護、寫入被拒」處理、exit code 4、開啟 `ms-settings:taskbar` 的詢問視窗。
 - 因此前述「工作列：搜尋、工作檢視、小工具、繼續」一節中，與 `search`、`widgets`、exit code 4、被拒處理相關的描述已不適用；現行 exit code 為 0 到 3。
+
+## 產品版本
+
+- `DesktopIcons_x64.csproj` 設定 `InformationalVersion` 為建置時間，格式 `年.月.日-時:分:秒`（如 `2026.12.17-16:10:05`），顯示於 exe 檔案內容的「產品版本」；每次建置自動更新。
+- 設定 `IncludeSourceRevisionInInformationalVersion=false`，避免 SDK 在版號後附加 commit 雜湊。
+- 新增 CLI `--version`、`-v` 顯示產品版本。
+- 檔案版本（File version）與組件版本（`AssemblyVersion`）維持預設，因其必須是數字格式，無法使用此版號。
+- GitHub Release 的標籤仍沿用 `YYYYMMDD_HHMMSS`，與產品版本分開。

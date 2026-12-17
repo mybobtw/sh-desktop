@@ -43,6 +43,7 @@ DesktopIcons_x64.exe [options]
 | `--hide <items>` | 隱藏／停用指定項目（逗號分隔） |
 | `--set <name=value,...>` | 設定 Windows 11 工作列選項（逗號分隔，見「工作列選項」） |
 | `--scope <user\|all>` | 桌面捷徑的範圍：`user` 目前使用者（預設）、`all` 所有使用者（`C:\Users\Public\Desktop`，需系統管理員）。只影響桌面捷徑項目與其狀態顯示 |
+| `--version`、`-v` | 顯示產品版本（建置時間，格式 `年.月.日-時:分:秒`，例如 `2026.12.17-16:10:05`） |
 | `--quiet`、`-q` | 變更後不顯示提示（如重啟檔案總管）。錯誤訊息與 `--status` 輸出不受影響 |
 | `--help`、`-h`、`-?`、`/?` | 顯示用法 |
 
@@ -215,6 +216,10 @@ DesktopIcons_x64.exe --show nosuch           # Unknown item: nosuch，exit 1
 - 啟動時自動檢查：作業系統版本、64 位元、非 Server Core、.NET Framework 版本、HKCU 可寫入。任一不符則不執行：GUI 跳出錯誤視窗並附安裝網址，CLI 於 stderr 輸出英文訊息、exit code 2。
 - 桌面圖示、副檔名、桌面捷徑（目前使用者範圍）、工作列設定寫入 `HKCU` 或使用者桌面，不需系統管理員；寫入「所有使用者」桌面需要。
 - `classicmenu` 與工作列選項僅 Windows 11（build 22000 以上）可用。
+
+## 版本
+
+產品版本為建置當下的時間，格式 `年.月.日-時:分:秒`（例如 `2026.12.17-16:10:05`），寫入 exe 的「產品版本」：檔案總管右鍵 > 內容 > 詳細資料可見，或執行 `DesktopIcons_x64.exe --version`。每次建置自動更新。
 
 ## 建置
 
