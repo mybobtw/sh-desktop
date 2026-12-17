@@ -144,7 +144,7 @@ class MainForm : Form
         string face = new[] { "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI" }
             .FirstOrDefault(n => System.Drawing.FontFamily.Families.Any(f => f.Name == n)) ?? SystemFonts.MessageBoxFont!.Name;
         Font = new Font(face, 14f, GraphicsUnit.Pixel);
-        ClientSize = new Size(440, 380);
+        ClientSize = new Size(440, 430);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -175,17 +175,19 @@ class MainForm : Form
         }
         RefreshStatus();
 
-        Button Btn(string t, int x, Color c, EventHandler h)
+        Button Btn(string t, int x, int y, Color c, EventHandler h)
         {
-            var b = new Button { Text = t, Left = x, Top = 325, Width = 100, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = c, ForeColor = Color.White };
+            var b = new Button { Text = t, Left = x, Top = y, Width = 100, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = c, ForeColor = Color.White };
             b.FlatAppearance.BorderSize = 0;
             b.Click += h;
             Controls.Add(b);
             return b;
         }
-        Btn("確定", 40, Color.SeaGreen, (_, _) => { Apply(); Close(); });
-        Btn("套用", 170, Color.DarkOrange, (_, _) => Apply());
-        Btn("取消", 300, Color.Firebrick, (_, _) => Close());
+        Btn("全選", 40, 300, Color.Teal, (_, _) => Array.ForEach(boxes, c => c.Checked = true));
+        Btn("取消全選", 170, 300, Color.MediumPurple, (_, _) => Array.ForEach(boxes, c => c.Checked = false));
+        Btn("確定", 40, 375, Color.SeaGreen, (_, _) => { Apply(); Close(); });
+        Btn("套用", 170, 375, Color.DarkOrange, (_, _) => Apply());
+        Btn("取消", 300, 375, Color.Firebrick, (_, _) => Close());
     }
 
     void Apply()
