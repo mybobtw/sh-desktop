@@ -58,7 +58,7 @@ record Item(string Name, string Alias, string Path, string Value, int ShownVal, 
 
 // 下拉式選項：登錄 DWORD 值（HKCU\...\Explorer\Advanced）與其可選項
 record Opt(string Label, string Cli, int Val);
-record Choice(string Name, string Alias, string ValueName, int Default, Opt[] Opts);
+record Choice(string Name, string Alias, string ValueName, int Default, Opt[] Opts, string Key = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
 
 class MainForm : Form
 {
@@ -85,6 +85,7 @@ class MainForm : Form
     };
     static Item Lnk(string name, string alias, string file, string target, string args, string icon = "", int style = 1) =>
         new(name, alias, "", "", 0, false, file, target, args, icon, style);
+    static readonly Opt[] OnOff = { new("開啟", "on", 1), new("關閉", "off", 0) };
     static readonly Opt[] Glom = { new("一律", "always", 0), new("工作列已滿時", "full", 1), new("永不", "never", 2) };
     // Windows 11 工作列設定。small-icons 的值 0/2 依網路資料（elevenforum），本機只驗證過 1 = 永不
     static readonly Choice[] Choices =
@@ -93,11 +94,17 @@ class MainForm : Form
         new("合併工作列按鈕並隱藏標籤", "combine", "TaskbarGlomLevel", 0, Glom),
         new("合併其他工作列上的標籤", "combine-other", "MMTaskbarGlomLevel", 0, Glom),
         new("顯示較小的應用程式圖示", "small-icons", "IconSizePreference", 1, new Opt[] { new("一律", "always", 0), new("工作列已滿時", "full", 2), new("永不", "never", 1) }),
+        // 工作列項目。search 與 widgets 受 Windows 保護，一般程式可能寫入被拒
+        new("搜尋", "search", "SearchboxTaskbarMode", 2, new Opt[] { new("隱藏", "hidden", 0), new("僅搜尋圖示", "icon", 1), new("搜尋方塊", "box", 2), new("搜尋圖示和標籤", "icon-label", 3) },
+            @"Software\Microsoft\Windows\CurrentVersion\Search"),
+        new("工作檢視", "task-view", "ShowTaskViewButton", 1, OnOff),
+        new("小工具", "widgets", "TaskbarDa", 1, OnOff),
+        new("繼續", "resume", "IsEnabled", 1, OnOff),
     };
     static bool TaskbarAvailable => Environment.OSVersion.Version.Build >= 22000;
-    static int ChoiceVal(Choice c) { using var k = Registry.CurrentUser.OpenSubKey(AdvKey); return k?.GetValue(c.ValueName) is int v ? v : c.Default; }
+    static int ChoiceVal(Choice c) { using var k = Registry.CurrentUser.OpenSubKey(c.Key); return k?.GetValue(c.ValueName) is int v ? v : c.Default; }
     static Opt CurOpt(Choice c) { int v = ChoiceVal(c); return c.Opts.FirstOrDefault(o => o.Val == v) ?? c.Opts.First(o => o.Val == c.Default); }
-    static void SetChoice(Choice c, int v) { using var k = Registry.CurrentUser.CreateSubKey(AdvKey); k.SetValue(c.ValueName, v, RegistryValueKind.DWord); }
+    static void SetChoice(Choice c, int v) { using var k = Registry.CurrentUser.CreateSubKey(c.Key); k.SetValue(c.ValueName, v, RegistryValueKind.DWord); }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint SendMessageTimeout(nint h, int msg, nint w, string l, int f, int t, out nint r);
     static void NotifyTaskbar() => SendMessageTimeout((nint)0xFFFF, 0x1A, 0, "TraySettings", 2, 3000, out _); // WM_SETTINGCHANGE
     readonly ComboBox[] combos = new ComboBox[Choices.Length];
@@ -142,6 +149,10 @@ class MainForm : Form
         "  combine=always|full|never           Combine taskbar buttons and hide labels\n" +
         "  combine-other=always|full|never     Same, for other taskbars\n" +
         "  small-icons=always|full|never       Show smaller taskbar buttons\n" +
+        "  search=hidden|icon|box|icon-label   Taskbar search (may be blocked by Windows)\n" +
+        "  task-view=on|off                    Task View button\n" +
+        "  widgets=on|off                      Widgets button (may be blocked by Windows)\n" +
+        "  resume=on|off                       Resume badge notifications\n" +
         "\n" +
         "Other:\n" +
         "  all                 All items above\n" +
@@ -250,17 +261,23 @@ class MainForm : Form
             }
         }
         bool taskbarChanged = false;
+        int blocked = 0;
         foreach (var kv in sets)
         {
             if (!TaskbarAvailable) { Console.Error.WriteLine($"{kv.Key.Alias}: not available on this system, skipped"); continue; }
-            SetChoice(kv.Key, kv.Value);
-            taskbarChanged = true;
+            try { SetChoice(kv.Key, kv.Value); taskbarChanged = true; }
+            catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException)
+            {
+                blocked++;
+                Console.Error.WriteLine($"{kv.Key.Alias}: write blocked by Windows (protected setting). Change it in Settings > Personalization > Taskbar (ms-settings:taskbar).");
+            }
         }
         if (want.Count > 0 || taskbarChanged) Notify();
         if (taskbarChanged) NotifyTaskbar();
         if (!quiet && (taskbarChanged || want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly))))
             Console.WriteLine("Restart Explorer (or sign out) for the change to take effect.");
         bool noChange = want.Count == 0 && sets.Count == 0;
+        if (blocked > 0) return 4;
         if (status || noChange)
             foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(!Available(it) ? "unavailable" : it.Lnk != null ? "shortcut" : Has(it) ? "configured" : "default")}");
         if (status || noChange)
@@ -294,7 +311,7 @@ class MainForm : Form
         string face = new[] { "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI" }
             .FirstOrDefault(n => System.Drawing.FontFamily.Families.Any(f => f.Name == n)) ?? SystemFonts.MessageBoxFont!.Name;
         Font = new Font(face, 14f, GraphicsUnit.Pixel);
-        ClientSize = new Size(440, 510);
+        ClientSize = new Size(440, 550);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -316,7 +333,7 @@ class MainForm : Form
         }
 
         // 兩個頁籤：桌面圖示（含副檔名）、桌面捷徑；頁籤各用不同色彩
-        var tabs = new TabControl { Left = 0, Top = 40, Width = 440, Height = 330, DrawMode = TabDrawMode.OwnerDrawFixed, ItemSize = new Size(125, 32), SizeMode = TabSizeMode.Fixed };
+        var tabs = new TabControl { Left = 0, Top = 40, Width = 440, Height = 370, DrawMode = TabDrawMode.OwnerDrawFixed, ItemSize = new Size(125, 32), SizeMode = TabSizeMode.Fixed };
         var pages = new[] { new TabPage("桌面圖示"), new TabPage("桌面捷徑"), new TabPage("工作列") };
         var tabBack = new[] { Color.Goldenrod, Color.SaddleBrown, Color.DarkOliveGreen };
         var tabFore = new[] { Color.Black, Color.White, Color.White };
@@ -356,7 +373,7 @@ class MainForm : Form
         for (int j = 0; j < Choices.Length; j++)
         {
             var c = Choices[j];
-            int y = 14 + j * 44;
+            int y = 12 + j * 36;
             pages[2].Controls.Add(new Label { Text = c.Name, Left = 20, Top = y, Width = 230, Height = 28, TextAlign = ContentAlignment.MiddleLeft });
             combos[j] = new ComboBox { Left = 255, Top = y, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, Enabled = TaskbarAvailable };
             foreach (var op in c.Opts) combos[j].Items.Add(op.Label);
@@ -366,9 +383,9 @@ class MainForm : Form
         pages[2].Controls.Add(new Label
         {
             Text = TaskbarAvailable ? "變更後需重新啟動檔案總管才會完全生效" : "工作列選項僅 Windows 11 適用",
-            Left = 20, Top = 14 + Choices.Length * 44, Width = 400, Height = 28, ForeColor = Color.DimGray,
+            Left = 20, Top = 12 + Choices.Length * 36, Width = 400, Height = 28, ForeColor = Color.DimGray,
         });
-        summary.Top = 374;
+        summary.Top = 414;
         Controls.Add(summary);
         RefreshStatus();
 
@@ -380,16 +397,17 @@ class MainForm : Form
             Controls.Add(b);
             return b;
         }
-        Btn("全選", 40, 410, Color.Teal, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = true; });
-        Btn("取消全選", 170, 410, Color.MediumPurple, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = false; });
-        Btn("確定", 40, 460, Color.SeaGreen, (_, _) => { if (Apply()) Close(); });
-        Btn("套用", 170, 460, Color.DarkOrange, (_, _) => Apply());
-        Btn("取消", 300, 460, Color.Firebrick, (_, _) => Close());
+        Btn("全選", 40, 450, Color.Teal, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = true; });
+        Btn("取消全選", 170, 450, Color.MediumPurple, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = false; });
+        Btn("確定", 40, 500, Color.SeaGreen, (_, _) => { if (Apply()) Close(); });
+        Btn("套用", 170, 500, Color.DarkOrange, (_, _) => Apply());
+        Btn("取消", 300, 500, Color.Firebrick, (_, _) => Close());
     }
 
     bool Apply()
     {
         bool classicChanged = false, taskbarChanged = false;
+        var blockedNames = new List<string>();
         try
         {
             for (int i = 0; i < Items.Length; i++)
@@ -410,9 +428,12 @@ class MainForm : Form
             if (!combos[j].Enabled) continue;
             var opt = Choices[j].Opts[combos[j].SelectedIndex];
             if (opt.Val == ChoiceVal(Choices[j])) continue;
-            SetChoice(Choices[j], opt.Val);
-            taskbarChanged = true;
+            try { SetChoice(Choices[j], opt.Val); taskbarChanged = true; }
+            catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { blockedNames.Add(Choices[j].Name); }
         }
+        if (blockedNames.Count > 0 && MessageBox.Show("以下項目受 Windows 保護，無法由本程式變更：\n\n  " + string.Join("\n  ", blockedNames) +
+                "\n\n請改在「設定 > 個人化 > 工作列」變更。現在開啟該頁面嗎？", "無法寫入", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            System.Diagnostics.Process.Start("ms-settings:taskbar");
         Notify();
         if (taskbarChanged) NotifyTaskbar();
         RefreshStatus();

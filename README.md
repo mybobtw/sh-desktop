@@ -6,7 +6,7 @@
 - 檔案副檔名顯示。
 - Windows 11 經典右鍵選單。
 - 桌面捷徑：顯示桌面、網路和共用中心、裝置和印表機、列印管理、檔案總管、命令提示字元（可建在目前使用者或所有使用者桌面）。
-- Windows 11 工作列：圖示對齊、合併按鈕、較小圖示。
+- Windows 11 工作列：圖示對齊、合併按鈕、較小圖示、搜尋、工作檢視、小工具、繼續。
 
 異動紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
@@ -18,7 +18,7 @@
 | --- | --- |
 | 桌面圖示 | 5 個桌面圖示、副檔名、經典右鍵選單（勾選 = 啟用／顯示） |
 | 桌面捷徑 | 6 個桌面捷徑；頂端可選「目前使用者」或「所有使用者」 |
-| 工作列 | 4 個下拉選單（僅 Windows 11） |
+| 工作列 | 8 個下拉選單（僅 Windows 11） |
 
 - 每項右側的狀態標籤顯示目前狀態：「顯示中／已隱藏」「已設定／預設未設定」，勾選與目前不同時加「待套用」。
 - 視窗底部摘要列顯示兩個範圍各自已啟用的桌面捷徑數（N/6）；都為 0 時註明「尚未啟用任何捷徑」。
@@ -26,6 +26,7 @@
 - 「套用」寫入設定；「確定」套用後關閉；「取消」直接關閉。
 - 變更經典右鍵選單或工作列後，會詢問是否立即重新啟動檔案總管（開啟中的資料夾視窗會關閉）。
 - 寫入「所有使用者」桌面被拒時，跳出「權限不足」視窗，請以系統管理員身分重新執行。
+- 工作列的「搜尋」「小工具」受 Windows 保護，程式寫入會被拒；此時跳出視窗列出被擋的項目，並可直接開啟「設定 > 個人化 > 工作列」。
 
 ## CLI
 
@@ -84,8 +85,14 @@ DesktopIcons_x64.exe [options]
 | `combine` | `always`、`full`、`never` | 合併工作列按鈕並隱藏標籤 | `TaskbarGlomLevel`：0 一律、1 已滿時、2 永不 | `always` |
 | `combine-other` | `always`、`full`、`never` | 合併其他工作列上的標籤 | `MMTaskbarGlomLevel`：同上 | `always` |
 | `small-icons` | `always`、`full`、`never` | 顯示較小的應用程式圖示 | `IconSizePreference`：0 一律、2 已滿時、1 永不 | `never` |
+| `search` | `hidden`、`icon`、`box`、`icon-label` | 搜尋 | `HKCU\...\CurrentVersion\Search\SearchboxTaskbarMode`：0 隱藏、1 僅搜尋圖示、2 搜尋方塊、3 搜尋圖示和標籤 | `box`（未確認） |
+| `task-view` | `on`、`off` | 工作檢視 | `ShowTaskViewButton`：1 開、0 關 | `on` |
+| `widgets` | `on`、`off` | 小工具 | `TaskbarDa`：1 開、0 關 | `on` |
+| `resume` | `on`、`off` | 繼續（可用時應用程式顯示徽章通知） | `IsEnabled`（位於 `Explorer\Advanced`）：1 開、0 關 | `on` |
 
-`always` = 一律、`full` = 工作列已滿時、`never` = 永不。`small-icons` 的 0 與 2 取自網路資料，本機只驗證過 1（永不）。寫入後會廣播 `TraySettings` 設定變更，但仍建議重啟檔案總管或登出。
+`always` = 一律、`full` = 工作列已滿時、`never` = 永不；`on` = 開啟、`off` = 關閉。`small-icons` 的 0 與 2 取自網路資料，本機只驗證過 1（永不）。寫入後會廣播 `TraySettings` 設定變更，但仍建議重啟檔案總管或登出。
+
+**受 Windows 保護的設定**：`search`（`SearchboxTaskbarMode`）與 `widgets`（`TaskbarDa`）在本機實測，一般程式寫入會被拒（`UnauthorizedAccessException`，這是 Windows 的使用者設定保護）。程式不會繞過該保護：CLI 會對該項輸出 `write blocked by Windows ...` 並以 exit code 4 結束（其他項目照常寫入），GUI 會跳出視窗並提供開啟 `ms-settings:taskbar`。`task-view`、`resume` 本機實測可寫入。`resume` 的 `IsEnabled` 取自網路資料，本機只確認 0 = 關閉與你的設定畫面一致，1 = 開啟未驗證。
 
 ### Windows 預設值（還原用）
 
@@ -96,7 +103,7 @@ DesktopIcons_x64.exe [options]
 | `ext` | 隱藏 |
 | `classicmenu` | 停用（Win11 新式選單） |
 | 桌面捷徑 | 無 |
-| 工作列 | `align=center`、`combine=always`、`combine-other=always`、`small-icons=never` |
+| 工作列 | `align=center`、`combine=always`、`combine-other=always`、`small-icons=never`、`search=box`（未確認）、`task-view=on`、`widgets=on`、`resume=on` |
 
 ### 狀態輸出（`--status`）
 
@@ -118,6 +125,10 @@ align         left
 combine       never
 combine-other never
 small-icons   never
+search        hidden
+task-view     off
+widgets       off
+resume        off
 shortcuts enabled: user=0/6 all-users=0/6 (none enabled)
 ```
 
@@ -126,7 +137,7 @@ shortcuts enabled: user=0/6 all-users=0/6 (none enabled)
   - `default`：登錄值不存在，使用 Windows 預設。
   - `shortcut`：桌面捷徑項目（`shown` 表示捷徑檔存在）。
   - `unavailable`：本系統不適用。
-- 工作列四行為目前值（不適用時顯示 `unavailable`）。
+- 工作列八行為目前值（不適用時顯示 `unavailable`）。
 - 最後一行為兩個範圍已啟用的桌面捷徑數（`--scope` 只影響捷徑項目的前面各行）；兩者皆為 0 時加註 `(none enabled)`。
 
 ### exit code
@@ -137,6 +148,7 @@ shortcuts enabled: user=0/6 all-users=0/6 (none enabled)
 | 1 | 參數錯誤（未知項目、值不合法、缺少參數值） |
 | 2 | 環境檢查失敗（見「系統需求」） |
 | 3 | 寫入所有使用者桌面被拒（需系統管理員） |
+| 4 | 部分工作列設定受 Windows 保護而寫入被拒（其餘設定已寫入） |
 
 ### 使用範例
 
@@ -173,6 +185,12 @@ DesktopIcons_x64.exe --set align=center,combine=never
 
 # 工作列：還原 Windows 預設
 DesktopIcons_x64.exe --set align=center,combine=always,combine-other=always,small-icons=never
+
+# 工作列：顯示工作檢視、關閉繼續
+DesktopIcons_x64.exe --set task-view=on,resume=off
+
+# 工作列：搜尋改為僅圖示（可能被 Windows 擋下，見上方說明）
+DesktopIcons_x64.exe --set search=icon
 
 # 全部顯示（桌面圖示、副檔名、經典右鍵選單、桌面捷徑），工作列照 Windows 預設值，不顯示提示
 DesktopIcons_x64.exe --show all --set align=center,combine=always,combine-other=always,small-icons=never -q

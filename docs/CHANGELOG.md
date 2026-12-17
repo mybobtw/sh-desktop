@@ -113,3 +113,14 @@
 - `README.md` 重寫：GUI 說明、CLI 全部參數表、項目表、工作列選項表（含登錄值與預設值）、Windows 預設值對照、`--status` 輸出格式、exit code、使用範例與錯誤範例、系統需求。
 - 更正舊敘述：變更後不會自動列出狀態（需加 `-s`）；各設定不再一律「不需系統管理員」，寫入所有使用者桌面需要。
 - 補述 CLI 規則：參數先整體驗證再寫入，任一值不合法則整行不執行；不適用項目略過並於 stderr 提示。
+
+## 工作列：搜尋、工作檢視、小工具、繼續
+
+- 「工作列」頁籤與 `--set` 新增四項：`search`（隱藏／僅搜尋圖示／搜尋方塊／搜尋圖示和標籤）、`task-view`、`widgets`、`resume`（皆 `on|off`）。頁籤列高改為 36px，頁籤高度與視窗高度加大（視窗 550px）。
+- 登錄值：`Search\SearchboxTaskbarMode`（0 到 3）、`Explorer\Advanced\ShowTaskViewButton`、`TaskbarDa`、`IsEnabled`（繼續）。`Choice` 記錄新增 `Key` 欄位以支援不同登錄機碼。
+- 實測：`search`（`SearchboxTaskbarMode`）與 `widgets`（`TaskbarDa`）寫入被 Windows 拒絕（`UnauthorizedAccessException`）；`task-view`、`resume` 可寫入。程式不繞過此保護。
+  - CLI：該項輸出 `write blocked by Windows (protected setting)...`，其餘項目照常寫入，最後 exit code 4。
+  - GUI：跳出視窗列出被擋項目，可選擇開啟 `ms-settings:taskbar`。
+- 修正：`OnOff` 靜態欄位宣告在 `Choices` 之後，導致初始化順序錯誤而使程式啟動即例外，已調整順序。
+- 預設值：`search=box` 為推測、未確認；`resume` 的 `IsEnabled` 來源為網路資料，本機只確認 0 = 關閉。
+- 新增 exit code 4。
