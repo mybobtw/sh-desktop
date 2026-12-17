@@ -231,4 +231,4 @@ DesktopIcons_x64.exe --show nosuch           # Unknown item: nosuch，exit 1
 dotnet build -c Release
 ```
 
-目標 `net462`（.NET Framework 4.6.2）、x64。輸出：`bin\Release\net462\DesktopIcons_x64.exe`（約 60 KB，單一檔案，不需另裝執行階段）。
+目標 `net462`（.NET Framework 4.6.2）、x64。輸出只有一份：`publish\DesktopIcons_x64.exe`（約 80 KB，單一檔案，不需另裝執行階段；`obj\` 為建置中間檔）。

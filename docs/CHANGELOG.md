@@ -124,3 +124,9 @@
 - 修正：`OnOff` 靜態欄位宣告在 `Choices` 之後，導致初始化順序錯誤而使程式啟動即例外，已調整順序。
 - 預設值：`search=box` 為推測、未確認；`resume` 的 `IsEnabled` 來源為網路資料，本機只確認 0 = 關閉。
 - 新增 exit code 4。
+
+## 單一輸出路徑
+
+- `DesktopIcons_x64.csproj` 設定 `OutputPath=publish\`，並關閉附加目標框架／RID 子資料夾，所有組態建置後 exe 只會出現在 `publish\DesktopIcons_x64.exe`（`obj\` 為中間檔，不再有 `bin\`）。
+- 設定 `GenerateSupportedRuntime=false`，不再產生 `DesktopIcons_x64.exe.config`，輸出資料夾只有 exe。
+- 不需再手動複製 exe。
