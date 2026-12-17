@@ -93,3 +93,7 @@
 - 輸出類型為 `Exe`（主控台子系統），GUI 模式啟動時呼叫 `FreeConsole()`。
 - 注意：舊名稱的 `DesktopIcons.exe` 不含捷徑功能，不要與新檔混用。
 - 發佈：GitHub Release 以時間戳記 `YYYYMMDD_HHMMSS` 為版本號，附 `DesktopIcons_x64.exe`；exe 尚未數位簽章。
+
+## 靜默選項
+
+- 新增 `--quiet`、`-q`：變更後不輸出提示（如「Restart Explorer ...」）。錯誤訊息（stderr）與明確要求的 `--status` 輸出不受影響。

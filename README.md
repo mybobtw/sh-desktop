@@ -18,6 +18,7 @@ DesktopIcons_x64.exe [options]
 | `--status`、`-s` | 顯示所有項目目前狀態 |
 | `--show <items>` | 顯示指定項目（以逗號分隔） |
 | `--hide <items>` | 隱藏指定項目（以逗號分隔） |
+| `--quiet`、`-q` | 變更後不顯示提示訊息（例如重啟檔案總管的提示）；錯誤訊息與 `--status` 輸出仍會顯示 |
 | `--scope <user\|all>` | 桌面捷徑的範圍：`user` 目前使用者（預設）、`all` 所有使用者（`C:\Users\Public\Desktop`，通常需系統管理員）。只影響桌面捷徑項目 |
 | `--help`、`-h`、`-?`、`/?` | 顯示用法 |
 

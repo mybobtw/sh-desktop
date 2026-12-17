@@ -95,6 +95,7 @@ class MainForm : Form
         "  --status, -s        Show current state of all items\n" +
         "  --show <items>      Show items (comma-separated)\n" +
         "  --hide <items>      Hide items (comma-separated)\n" +
+        "  --quiet, -q         Suppress hints after a change (errors and --status output are still shown)\n" +
         "  --scope <user|all>  Desktop shortcut scope: current user (default) or all users (needs admin)\n" +
         "  --help, -h, -?, /?  Show this help\n" +
         "\n" +
@@ -170,12 +171,13 @@ class MainForm : Form
     public static int Cli(string[] a)
     {
         var want = new Dictionary<int, bool>();
-        bool status = false;
+        bool status = false, quiet = false;
         for (int n = 0; n < a.Length; n++)
         {
             string o = a[n].ToLowerInvariant();
             if (o is "--help" or "-h" or "-?" or "/?") { Console.WriteLine(Usage); return 0; }
             if (o is "--status" or "-s") { status = true; continue; }
+            if (o is "--quiet" or "-q") { quiet = true; continue; }
             if (o == "--scope" && n + 1 < a.Length)
             {
                 string v = a[++n].ToLowerInvariant();
@@ -207,7 +209,7 @@ class MainForm : Form
             }
         }
         if (want.Count > 0) Notify();
-        if (want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly)))
+        if (!quiet && want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly)))
             Console.WriteLine("Restart Explorer (or sign out) for the classic menu change to take effect.");
         if (status || want.Count == 0)
             foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(!Available(it) ? "unavailable" : it.Lnk != null ? "shortcut" : Has(it) ? "configured" : "default")}");
