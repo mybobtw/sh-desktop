@@ -56,6 +56,10 @@ static class Env
 record Item(string Name, string Alias, string Path, string Value, int ShownVal, bool DefaultShown,
     string? Lnk = null, string Target = "", string Args = "", string Icon = "", int Style = 1, bool KeyOnly = false);
 
+// 下拉式選項：登錄 DWORD 值（HKCU\...\Explorer\Advanced）與其可選項
+record Opt(string Label, string Cli, int Val);
+record Choice(string Name, string Alias, string ValueName, int Default, Opt[] Opts);
+
 class MainForm : Form
 {
     const string IconKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel";
@@ -81,6 +85,22 @@ class MainForm : Form
     };
     static Item Lnk(string name, string alias, string file, string target, string args, string icon = "", int style = 1) =>
         new(name, alias, "", "", 0, false, file, target, args, icon, style);
+    static readonly Opt[] Glom = { new("一律", "always", 0), new("工作列已滿時", "full", 1), new("永不", "never", 2) };
+    // Windows 11 工作列設定。small-icons 的值 0/2 依網路資料（elevenforum），本機只驗證過 1 = 永不
+    static readonly Choice[] Choices =
+    {
+        new("工作列圖示對齊", "align", "TaskbarAl", 1, new Opt[] { new("靠左", "left", 0), new("置中", "center", 1) }),
+        new("合併工作列按鈕並隱藏標籤", "combine", "TaskbarGlomLevel", 0, Glom),
+        new("合併其他工作列上的標籤", "combine-other", "MMTaskbarGlomLevel", 0, Glom),
+        new("顯示較小的應用程式圖示", "small-icons", "IconSizePreference", 1, new Opt[] { new("一律", "always", 0), new("工作列已滿時", "full", 2), new("永不", "never", 1) }),
+    };
+    static bool TaskbarAvailable => Environment.OSVersion.Version.Build >= 22000;
+    static int ChoiceVal(Choice c) { using var k = Registry.CurrentUser.OpenSubKey(AdvKey); return k?.GetValue(c.ValueName) is int v ? v : c.Default; }
+    static Opt CurOpt(Choice c) { int v = ChoiceVal(c); return c.Opts.FirstOrDefault(o => o.Val == v) ?? c.Opts.First(o => o.Val == c.Default); }
+    static void SetChoice(Choice c, int v) { using var k = Registry.CurrentUser.CreateSubKey(AdvKey); k.SetValue(c.ValueName, v, RegistryValueKind.DWord); }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint SendMessageTimeout(nint h, int msg, nint w, string l, int f, int t, out nint r);
+    static void NotifyTaskbar() => SendMessageTimeout((nint)0xFFFF, 0x1A, 0, "TraySettings", 2, 3000, out _); // WM_SETTINGCHANGE
+    readonly ComboBox[] combos = new ComboBox[Choices.Length];
     readonly CheckBox[] boxes = new CheckBox[Items.Length];
     readonly Label[] status = new Label[Items.Length];
     readonly Label summary = new Label { Left = 0, Width = 440, Height = 28, TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.DarkSlateBlue, ForeColor = Color.White };
@@ -95,6 +115,7 @@ class MainForm : Form
         "  --status, -s        Show current state of all items\n" +
         "  --show <items>      Show items (comma-separated)\n" +
         "  --hide <items>      Hide items (comma-separated)\n" +
+        "  --set <name=value>  Set a Windows 11 taskbar option (comma-separated, see below)\n" +
         "  --quiet, -q         Suppress hints after a change (errors and --status output are still shown)\n" +
         "  --scope <user|all>  Desktop shortcut scope: current user (default) or all users (needs admin)\n" +
         "  --help, -h, -?, /?  Show this help\n" +
@@ -116,12 +137,19 @@ class MainForm : Form
         "  explorer            File Explorer\n" +
         "  cmd                 Command Prompt\n" +
         "\n" +
+        "Taskbar options for --set (Windows 11):\n" +
+        "  align=left|center                   Taskbar icon alignment\n" +
+        "  combine=always|full|never           Combine taskbar buttons and hide labels\n" +
+        "  combine-other=always|full|never     Same, for other taskbars\n" +
+        "  small-icons=always|full|never       Show smaller taskbar buttons\n" +
+        "\n" +
         "Other:\n" +
         "  all                 All items above\n" +
         "\n" +
         "Examples:\n" +
         "  DesktopIcons_x64.exe --show cmd,explorer\n" +
         "  DesktopIcons_x64.exe --scope all --show devices\n" +
+        "  DesktopIcons_x64.exe --set align=center,combine=never\n" +
         "  DesktopIcons_x64.exe --status";
 
     // 捷徑範圍：false = 目前使用者桌面；true = 所有使用者桌面（C:\Users\Public\Desktop，需系統管理員）
@@ -172,12 +200,25 @@ class MainForm : Form
     {
         var want = new Dictionary<int, bool>();
         bool status = false, quiet = false;
+        var sets = new Dictionary<Choice, int>();
         for (int n = 0; n < a.Length; n++)
         {
             string o = a[n].ToLowerInvariant();
             if (o is "--help" or "-h" or "-?" or "/?") { Console.WriteLine(Usage); return 0; }
             if (o is "--status" or "-s") { status = true; continue; }
             if (o is "--quiet" or "-q") { quiet = true; continue; }
+            if (o == "--set" && n + 1 < a.Length)
+            {
+                foreach (var pair in a[++n].ToLowerInvariant().Split(','))
+                {
+                    var kv = pair.Split('=');
+                    var c = Choices.FirstOrDefault(x => x.Alias == kv[0]);
+                    var op = kv.Length == 2 ? c?.Opts.FirstOrDefault(x => x.Cli == kv[1]) : null;
+                    if (c == null || op == null) { Console.WriteLine($"Unknown setting or value: {pair}\n\n{Usage}"); return 1; }
+                    sets[c] = op.Val;
+                }
+                continue;
+            }
             if (o == "--scope" && n + 1 < a.Length)
             {
                 string v = a[++n].ToLowerInvariant();
@@ -208,12 +249,23 @@ class MainForm : Form
                 return 3;
             }
         }
-        if (want.Count > 0) Notify();
-        if (!quiet && want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly)))
-            Console.WriteLine("Restart Explorer (or sign out) for the classic menu change to take effect.");
-        if (status || want.Count == 0)
+        bool taskbarChanged = false;
+        foreach (var kv in sets)
+        {
+            if (!TaskbarAvailable) { Console.Error.WriteLine($"{kv.Key.Alias}: not available on this system, skipped"); continue; }
+            SetChoice(kv.Key, kv.Value);
+            taskbarChanged = true;
+        }
+        if (want.Count > 0 || taskbarChanged) Notify();
+        if (taskbarChanged) NotifyTaskbar();
+        if (!quiet && (taskbarChanged || want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly))))
+            Console.WriteLine("Restart Explorer (or sign out) for the change to take effect.");
+        bool noChange = want.Count == 0 && sets.Count == 0;
+        if (status || noChange)
             foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(!Available(it) ? "unavailable" : it.Lnk != null ? "shortcut" : Has(it) ? "configured" : "default")}");
-        if (status || want.Count == 0)
+        if (status || noChange)
+            foreach (var c in Choices) Console.WriteLine($"{c.Alias,-13} {(TaskbarAvailable ? CurOpt(c).Cli : "unavailable")}");
+        if (status || noChange)
             Console.WriteLine($"shortcuts enabled: user={LnkCount(false)}/{LnkTotal} all-users={LnkCount(true)}/{LnkTotal}" +
                 (LnkCount(false) + LnkCount(true) == 0 ? " (none enabled)" : ""));
         return 0;
@@ -264,10 +316,10 @@ class MainForm : Form
         }
 
         // 兩個頁籤：桌面圖示（含副檔名）、桌面捷徑；頁籤各用不同色彩
-        var tabs = new TabControl { Left = 0, Top = 40, Width = 440, Height = 330, DrawMode = TabDrawMode.OwnerDrawFixed, ItemSize = new Size(130, 32), SizeMode = TabSizeMode.Fixed };
-        var pages = new[] { new TabPage("桌面圖示"), new TabPage("桌面捷徑") };
-        var tabBack = new[] { Color.Goldenrod, Color.SaddleBrown };
-        var tabFore = new[] { Color.Black, Color.White };
+        var tabs = new TabControl { Left = 0, Top = 40, Width = 440, Height = 330, DrawMode = TabDrawMode.OwnerDrawFixed, ItemSize = new Size(125, 32), SizeMode = TabSizeMode.Fixed };
+        var pages = new[] { new TabPage("桌面圖示"), new TabPage("桌面捷徑"), new TabPage("工作列") };
+        var tabBack = new[] { Color.Goldenrod, Color.SaddleBrown, Color.DarkOliveGreen };
+        var tabFore = new[] { Color.Black, Color.White, Color.White };
         tabs.TabPages.AddRange(pages);
         tabs.DrawItem += (_, e) =>
         {
@@ -301,6 +353,21 @@ class MainForm : Form
             pages[t].Controls.Add(boxes[i]);
             pages[t].Controls.Add(status[i]);
         }
+        for (int j = 0; j < Choices.Length; j++)
+        {
+            var c = Choices[j];
+            int y = 14 + j * 44;
+            pages[2].Controls.Add(new Label { Text = c.Name, Left = 20, Top = y, Width = 230, Height = 28, TextAlign = ContentAlignment.MiddleLeft });
+            combos[j] = new ComboBox { Left = 255, Top = y, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, Enabled = TaskbarAvailable };
+            foreach (var op in c.Opts) combos[j].Items.Add(op.Label);
+            combos[j].SelectedIndex = Array.IndexOf(c.Opts, CurOpt(c));
+            pages[2].Controls.Add(combos[j]);
+        }
+        pages[2].Controls.Add(new Label
+        {
+            Text = TaskbarAvailable ? "變更後需重新啟動檔案總管才會完全生效" : "工作列選項僅 Windows 11 適用",
+            Left = 20, Top = 14 + Choices.Length * 44, Width = 400, Height = 28, ForeColor = Color.DimGray,
+        });
         summary.Top = 374;
         Controls.Add(summary);
         RefreshStatus();
@@ -322,7 +389,7 @@ class MainForm : Form
 
     bool Apply()
     {
-        bool classicChanged = false;
+        bool classicChanged = false, taskbarChanged = false;
         try
         {
             for (int i = 0; i < Items.Length; i++)
@@ -338,9 +405,18 @@ class MainForm : Form
             RefreshStatus();
             return false;
         }
+        for (int j = 0; j < Choices.Length; j++)
+        {
+            if (!combos[j].Enabled) continue;
+            var opt = Choices[j].Opts[combos[j].SelectedIndex];
+            if (opt.Val == ChoiceVal(Choices[j])) continue;
+            SetChoice(Choices[j], opt.Val);
+            taskbarChanged = true;
+        }
         Notify();
+        if (taskbarChanged) NotifyTaskbar();
         RefreshStatus();
-        if (classicChanged && MessageBox.Show("經典右鍵選單的變更需重新啟動檔案總管才會生效。\n現在重新啟動嗎？（開啟中的資料夾視窗會關閉）", "重新啟動檔案總管",
+        if ((classicChanged || taskbarChanged) && MessageBox.Show("經典右鍵選單／工作列的變更需重新啟動檔案總管才會生效。\n現在重新啟動嗎？（開啟中的資料夾視窗會關閉）", "重新啟動檔案總管",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c taskkill /f /im explorer.exe & start explorer.exe") { CreateNoWindow = true, UseShellExecute = false });
         return true;

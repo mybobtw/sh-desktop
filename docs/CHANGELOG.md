@@ -97,3 +97,13 @@
 ## 靜默選項
 
 - 新增 `--quiet`、`-q`：變更後不輸出提示（如「Restart Explorer ...」）。錯誤訊息（stderr）與明確要求的 `--status` 輸出不受影響。
+
+## Windows 11 工作列選項
+
+- GUI 新增「工作列」頁籤（下拉選單）：工作列圖示對齊、合併工作列按鈕並隱藏標籤、合併其他工作列上的標籤、顯示較小的應用程式圖示。
+- CLI 新增 `--set align=...,combine=...,combine-other=...,small-icons=...`；`--status` 末段列出四項目前值。
+- 登錄值：`TaskbarAl`、`TaskbarGlomLevel`、`MMTaskbarGlomLevel`、`IconSizePreference`（`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`）。值不存在時採 Windows 預設（置中、一律合併、較小圖示永不）。
+- 僅 Windows 11（build >= 22000）可用；其他系統停用並提示，CLI 略過。
+- 寫入後廣播 `WM_SETTINGCHANGE`（`TraySettings`），並提示重新啟動檔案總管；GUI 與經典右鍵選單共用同一個重啟詢問。
+- 限制：`IconSizePreference` 的 0（一律）與 2（已滿時）取自網路資料，未在本機驗證；本機驗證過的是 1（永不）與其餘三個值（對照目前設定畫面）。
+- 提示訊息統一為 `Restart Explorer (or sign out) for the change to take effect.`

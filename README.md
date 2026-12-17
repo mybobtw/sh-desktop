@@ -2,7 +2,7 @@
 
 設定 Windows 桌面圖示（電腦、使用者的文件、網路、資源回收筒、控制台）、檔案副檔名顯示，以及桌面捷徑（顯示桌面、網路和共用中心、裝置和印表機、列印管理、檔案總管、命令提示字元）。
 
-- GUI：直接執行，分「桌面圖示」「桌面捷徑」兩個頁籤（捷徑頁籤可選「目前使用者」或「所有使用者」，底部顯示各範圍已啟用的捷徑數），勾選後按「套用」；有「全選」「取消全選」按鈕。
+- GUI：直接執行，分「桌面圖示」「桌面捷徑」「工作列」三個頁籤（捷徑頁籤可選「目前使用者」或「所有使用者」，底部顯示各範圍已啟用的捷徑數），勾選後按「套用」；有「全選」「取消全選」按鈕。
 - CLI：加參數執行，用法見下。
 - 寫入 `HKCU` 登錄值，不需系統管理員權限。
 
@@ -18,6 +18,7 @@ DesktopIcons_x64.exe [options]
 | `--status`、`-s` | 顯示所有項目目前狀態 |
 | `--show <items>` | 顯示指定項目（以逗號分隔） |
 | `--hide <items>` | 隱藏指定項目（以逗號分隔） |
+| `--set <name=value,...>` | 設定 Windows 11 工作列選項，見下表 |
 | `--quiet`、`-q` | 變更後不顯示提示訊息（例如重啟檔案總管的提示）；錯誤訊息與 `--status` 輸出仍會顯示 |
 | `--scope <user\|all>` | 桌面捷徑的範圍：`user` 目前使用者（預設）、`all` 所有使用者（`C:\Users\Public\Desktop`，通常需系統管理員）。只影響桌面捷徑項目 |
 | `--help`、`-h`、`-?`、`/?` | 顯示用法 |
@@ -43,6 +44,17 @@ DesktopIcons_x64.exe [options]
 
 桌面捷徑項目：`--show` 在目前使用者桌面建立同名 `.lnk`（例如 `命令提示字元.lnk`），`--hide` 刪除該檔。目標不存在時略過並輸出 `not available on this system, skipped`。
 
+### 工作列選項（`--set`，僅 Windows 11）
+
+| 名稱 | 值 | 對應設定 | 登錄值（`HKCU\...\Explorer\Advanced`） |
+| --- | --- | --- | --- |
+| `align` | `left`、`center` | 工作列圖示對齊 | `TaskbarAl`（0 靠左、1 置中） |
+| `combine` | `always`、`full`、`never` | 合併工作列按鈕並隱藏標籤 | `TaskbarGlomLevel`（0 一律、1 已滿時、2 永不） |
+| `combine-other` | `always`、`full`、`never` | 合併其他工作列上的標籤 | `MMTaskbarGlomLevel`（同上） |
+| `small-icons` | `always`、`full`、`never` | 顯示較小的應用程式圖示 | `IconSizePreference`（0 一律、2 已滿時、1 永不） |
+
+`--status` 會列出這四項目前的值。變更後需重新啟動檔案總管或登出才完全生效。`small-icons` 的 0 與 2 取自網路資料，本機只驗證過 1（永不）。
+
 ### 範例
 
 ```powershell
@@ -63,6 +75,9 @@ DesktopIcons_x64.exe --scope all --show cmd
 
 # 啟用 Win11 經典右鍵選單（之後重啟檔案總管）
 DesktopIcons_x64.exe --show classicmenu
+
+# 工作列：置中、永不合併
+DesktopIcons_x64.exe --set align=center,combine=never
 
 # 全部顯示
 DesktopIcons_x64.exe --show all
