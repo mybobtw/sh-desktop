@@ -1,109 +1,211 @@
 # DesktopIcons_x64
 
-設定 Windows 桌面圖示（電腦、使用者的文件、網路、資源回收筒、控制台）、檔案副檔名顯示，以及桌面捷徑（顯示桌面、網路和共用中心、裝置和印表機、列印管理、檔案總管、命令提示字元）。
+設定 Windows 桌面與外觀的小工具，提供 GUI 與 CLI：
 
-- GUI：直接執行，分「桌面圖示」「桌面捷徑」「工作列」三個頁籤（捷徑頁籤可選「目前使用者」或「所有使用者」，底部顯示各範圍已啟用的捷徑數），勾選後按「套用」；有「全選」「取消全選」按鈕。
-- CLI：加參數執行，用法見下。
-- 寫入 `HKCU` 登錄值，不需系統管理員權限。
+- 桌面圖示：電腦、使用者的文件、網路、資源回收筒、控制台。
+- 檔案副檔名顯示。
+- Windows 11 經典右鍵選單。
+- 桌面捷徑：顯示桌面、網路和共用中心、裝置和印表機、列印管理、檔案總管、命令提示字元（可建在目前使用者或所有使用者桌面）。
+- Windows 11 工作列：圖示對齊、合併按鈕、較小圖示。
 
-## CLI 參數
+異動紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+
+## GUI
+
+不帶參數直接執行 `DesktopIcons_x64.exe`。
+
+| 頁籤 | 內容 |
+| --- | --- |
+| 桌面圖示 | 5 個桌面圖示、副檔名、經典右鍵選單（勾選 = 啟用／顯示） |
+| 桌面捷徑 | 6 個桌面捷徑；頂端可選「目前使用者」或「所有使用者」 |
+| 工作列 | 4 個下拉選單（僅 Windows 11） |
+
+- 每項右側的狀態標籤顯示目前狀態：「顯示中／已隱藏」「已設定／預設未設定」，勾選與目前不同時加「待套用」。
+- 視窗底部摘要列顯示兩個範圍各自已啟用的桌面捷徑數（N/6）；都為 0 時註明「尚未啟用任何捷徑」。
+- 「全選」「取消全選」只作用在目前頁籤的勾選項（下拉選單不受影響）。
+- 「套用」寫入設定；「確定」套用後關閉；「取消」直接關閉。
+- 變更經典右鍵選單或工作列後，會詢問是否立即重新啟動檔案總管（開啟中的資料夾視窗會關閉）。
+- 寫入「所有使用者」桌面被拒時，跳出「權限不足」視窗，請以系統管理員身分重新執行。
+
+## CLI
 
 ```
 DesktopIcons_x64.exe [options]
 ```
 
+### 參數
+
 | 參數 | 說明 |
 | --- | --- |
 | （無參數） | 開啟 GUI |
-| `--status`、`-s` | 顯示所有項目目前狀態 |
-| `--show <items>` | 顯示指定項目（以逗號分隔） |
-| `--hide <items>` | 隱藏指定項目（以逗號分隔） |
-| `--set <name=value,...>` | 設定 Windows 11 工作列選項，見下表 |
-| `--quiet`、`-q` | 變更後不顯示提示訊息（例如重啟檔案總管的提示）；錯誤訊息與 `--status` 輸出仍會顯示 |
-| `--scope <user\|all>` | 桌面捷徑的範圍：`user` 目前使用者（預設）、`all` 所有使用者（`C:\Users\Public\Desktop`，通常需系統管理員）。只影響桌面捷徑項目 |
+| `--status`、`-s` | 顯示所有項目目前狀態。單獨使用，或與其他參數同時使用 |
+| `--show <items>` | 顯示／啟用指定項目（逗號分隔，見「項目」） |
+| `--hide <items>` | 隱藏／停用指定項目（逗號分隔） |
+| `--set <name=value,...>` | 設定 Windows 11 工作列選項（逗號分隔，見「工作列選項」） |
+| `--scope <user\|all>` | 桌面捷徑的範圍：`user` 目前使用者（預設）、`all` 所有使用者（`C:\Users\Public\Desktop`，需系統管理員）。只影響桌面捷徑項目與其狀態顯示 |
+| `--quiet`、`-q` | 變更後不顯示提示（如重啟檔案總管）。錯誤訊息與 `--status` 輸出不受影響 |
 | `--help`、`-h`、`-?`、`/?` | 顯示用法 |
 
-### 項目（items）
+規則：
 
-| 名稱 | 對應 |
-| --- | --- |
-| `computer` | 電腦 桌面圖示 |
-| `docs` | 使用者的文件 桌面圖示 |
-| `network` | 網路 桌面圖示 |
-| `recycle` | 資源回收筒 桌面圖示 |
-| `control` | 控制台 桌面圖示 |
-| `ext` | 檔案副檔名（已開啟的資料夾需按 F5 更新） |
-| `classicmenu` | Windows 11 經典（Win10 樣式）右鍵選單。建立／刪除 `HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}`；需重新啟動檔案總管或登出才生效。僅 Windows 11 適用 |
-| `showdesktop` | 桌面捷徑：顯示桌面 |
-| `netcenter` | 桌面捷徑：網路和共用中心 |
-| `devices` | 桌面捷徑：裝置和印表機 |
-| `printmgmt` | 桌面捷徑：列印管理（系統需已安裝 `printmanagement.msc`） |
-| `explorer` | 桌面捷徑：檔案總管 |
-| `cmd` | 桌面捷徑：命令提示字元 |
-| `all` | 以上全部 |
+- 參數與值不分大小寫，參數順序不限。
+- 所有參數先完整解析、驗證，才開始寫入。任何一個值不合法，整行都不會執行（輸出錯誤與用法，exit code 1），不會出現部分生效。
+- 沒有任何參數會變更設定時（空參數以外，例如只有 `-q`），等同 `--status`。
+- 帶有 `--show`、`--hide`、`--set` 時，變更後**不會**自動列出狀態；要看結果請加 `-s`。
+- 同一項目同時出現在 `--show` 與 `--hide`，以後出現者為準。
+- 本系統不適用的項目（如 Win10 上的 `classicmenu`、未安裝列印管理時的 `printmgmt`）會略過並在 stderr 輸出 `<name>: not available on this system, skipped`，其餘項目照常處理。
 
-桌面捷徑項目：`--show` 在目前使用者桌面建立同名 `.lnk`（例如 `命令提示字元.lnk`），`--hide` 刪除該檔。目標不存在時略過並輸出 `not available on this system, skipped`。
+### 項目（`--show` / `--hide`）
+
+| 名稱 | 對應 | 說明 |
+| --- | --- | --- |
+| `computer` | 電腦 桌面圖示 | `HideDesktopIcons\NewStartPanel`，0 顯示、1 隱藏 |
+| `docs` | 使用者的文件 桌面圖示 | 同上 |
+| `network` | 網路 桌面圖示 | 同上 |
+| `recycle` | 資源回收筒 桌面圖示 | 同上 |
+| `control` | 控制台 桌面圖示 | 同上 |
+| `ext` | 檔案副檔名 | `Explorer\Advanced\HideFileExt`，0 顯示、1 隱藏。已開啟的資料夾需按 F5 更新 |
+| `classicmenu` | Win11 經典右鍵選單 | 顯示 = 建立 `HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32`（預設值為空）；隱藏 = 刪除整個 CLSID 機碼。需重啟檔案總管或登出才生效。僅 Windows 11 |
+| `showdesktop` | 桌面捷徑：顯示桌面 | 以 PowerShell 呼叫 `Shell.Application.ToggleDesktop()` |
+| `netcenter` | 桌面捷徑：網路和共用中心 | `control.exe /name Microsoft.NetworkAndSharingCenter` |
+| `devices` | 桌面捷徑：裝置和印表機 | `control.exe printers` |
+| `printmgmt` | 桌面捷徑：列印管理 | `printmanagement.msc`，系統需已安裝 |
+| `explorer` | 桌面捷徑：檔案總管 | `explorer.exe` |
+| `cmd` | 桌面捷徑：命令提示字元 | `cmd.exe` |
+| `all` | 以上全部 | 注意：會連 `ext`、`classicmenu` 一起套用 |
+
+桌面捷徑：`--show` 在桌面建立同名 `.lnk`（如 `命令提示字元.lnk`，已存在則覆寫），`--hide` 刪除該檔（即使不是本工具建立的）。
 
 ### 工作列選項（`--set`，僅 Windows 11）
 
-| 名稱 | 值 | 對應設定 | 登錄值（`HKCU\...\Explorer\Advanced`） |
-| --- | --- | --- | --- |
-| `align` | `left`、`center` | 工作列圖示對齊 | `TaskbarAl`（0 靠左、1 置中） |
-| `combine` | `always`、`full`、`never` | 合併工作列按鈕並隱藏標籤 | `TaskbarGlomLevel`（0 一律、1 已滿時、2 永不） |
-| `combine-other` | `always`、`full`、`never` | 合併其他工作列上的標籤 | `MMTaskbarGlomLevel`（同上） |
-| `small-icons` | `always`、`full`、`never` | 顯示較小的應用程式圖示 | `IconSizePreference`（0 一律、2 已滿時、1 永不） |
+| 名稱 | 可用值 | 對應設定 | 登錄值（`HKCU\...\Explorer\Advanced`） | Windows 預設 |
+| --- | --- | --- | --- | --- |
+| `align` | `left`、`center` | 工作列圖示對齊 | `TaskbarAl`：0 靠左、1 置中 | `center` |
+| `combine` | `always`、`full`、`never` | 合併工作列按鈕並隱藏標籤 | `TaskbarGlomLevel`：0 一律、1 已滿時、2 永不 | `always` |
+| `combine-other` | `always`、`full`、`never` | 合併其他工作列上的標籤 | `MMTaskbarGlomLevel`：同上 | `always` |
+| `small-icons` | `always`、`full`、`never` | 顯示較小的應用程式圖示 | `IconSizePreference`：0 一律、2 已滿時、1 永不 | `never` |
 
-`--status` 會列出這四項目前的值。變更後需重新啟動檔案總管或登出才完全生效。`small-icons` 的 0 與 2 取自網路資料，本機只驗證過 1（永不）。
+`always` = 一律、`full` = 工作列已滿時、`never` = 永不。`small-icons` 的 0 與 2 取自網路資料，本機只驗證過 1（永不）。寫入後會廣播 `TraySettings` 設定變更，但仍建議重啟檔案總管或登出。
 
-### 範例
+### Windows 預設值（還原用）
+
+| 項目 | 預設 |
+| --- | --- |
+| `computer`、`docs`、`network`、`control` | 隱藏 |
+| `recycle` | 顯示 |
+| `ext` | 隱藏 |
+| `classicmenu` | 停用（Win11 新式選單） |
+| 桌面捷徑 | 無 |
+| 工作列 | `align=center`、`combine=always`、`combine-other=always`、`small-icons=never` |
+
+### 狀態輸出（`--status`）
+
+```
+computer     shown  configured
+docs         shown  configured
+network      shown  configured
+recycle      shown  configured
+control      shown  configured
+ext          shown  configured
+classicmenu  shown  configured
+showdesktop  hidden shortcut
+netcenter    hidden shortcut
+devices      hidden shortcut
+printmgmt    hidden shortcut
+explorer     hidden shortcut
+cmd          hidden shortcut
+align         left
+combine       never
+combine-other never
+small-icons   never
+shortcuts enabled: user=0/6 all-users=0/6 (none enabled)
+```
+
+- 第一欄為項目名；第二欄 `shown` / `hidden`；第三欄：
+  - `configured`：登錄值已存在（曾設定過）。
+  - `default`：登錄值不存在，使用 Windows 預設。
+  - `shortcut`：桌面捷徑項目（`shown` 表示捷徑檔存在）。
+  - `unavailable`：本系統不適用。
+- 工作列四行為目前值（不適用時顯示 `unavailable`）。
+- 最後一行為兩個範圍已啟用的桌面捷徑數（`--scope` 只影響捷徑項目的前面各行）；兩者皆為 0 時加註 `(none enabled)`。
+
+### exit code
+
+| exit code | 意義 |
+| --- | --- |
+| 0 | 成功 |
+| 1 | 參數錯誤（未知項目、值不合法、缺少參數值） |
+| 2 | 環境檢查失敗（見「系統需求」） |
+| 3 | 寫入所有使用者桌面被拒（需系統管理員） |
+
+### 使用範例
 
 ```powershell
 # 查看目前狀態
 DesktopIcons_x64.exe --status
 
-# 顯示電腦與控制台
+# 桌面圖示：顯示電腦與控制台
 DesktopIcons_x64.exe --show computer,control
 
-# 隱藏資源回收筒
+# 桌面圖示：隱藏資源回收筒
 DesktopIcons_x64.exe --hide recycle
 
-# 顯示副檔名
+# 顯示檔案副檔名
 DesktopIcons_x64.exe --show ext
-
-# 在所有使用者桌面建立命令提示字元捷徑（需系統管理員）
-DesktopIcons_x64.exe --scope all --show cmd
 
 # 啟用 Win11 經典右鍵選單（之後重啟檔案總管）
 DesktopIcons_x64.exe --show classicmenu
 
+# 在目前使用者桌面建立命令提示字元與檔案總管捷徑
+DesktopIcons_x64.exe --show cmd,explorer
+
+# 在所有使用者桌面建立捷徑（需系統管理員）
+DesktopIcons_x64.exe --scope all --show showdesktop,netcenter,devices,printmgmt,explorer,cmd
+
+# 查看所有使用者桌面的捷徑狀態
+DesktopIcons_x64.exe --scope all --status
+
+# 刪除目前使用者桌面的所有捷徑
+DesktopIcons_x64.exe --hide showdesktop,netcenter,devices,printmgmt,explorer,cmd
+
 # 工作列：置中、永不合併
 DesktopIcons_x64.exe --set align=center,combine=never
 
-# 全部顯示
-DesktopIcons_x64.exe --show all
+# 工作列：還原 Windows 預設
+DesktopIcons_x64.exe --set align=center,combine=always,combine-other=always,small-icons=never
+
+# 全部顯示（桌面圖示、副檔名、經典右鍵選單、桌面捷徑），工作列照 Windows 預設值，不顯示提示
+DesktopIcons_x64.exe --show all --set align=center,combine=always,combine-other=always,small-icons=never -q
+
+# 同上，但工作列維持靠左、永不合併
+DesktopIcons_x64.exe --show all --set align=left,combine=never,combine-other=never,small-icons=never -q
+
+# 只顯示桌面圖示與桌面捷徑（不含副檔名與經典右鍵選單）
+DesktopIcons_x64.exe --show computer,docs,network,recycle,control,showdesktop,netcenter,devices,printmgmt,explorer,cmd -q
+
+# 變更後立即列出結果
+DesktopIcons_x64.exe --show computer -q -s
+
+# 在批次檔中檢查結果
+DesktopIcons_x64.exe --show all -q
+if errorlevel 3 echo 需要系統管理員權限
 ```
 
-`--status` 最後一行會列出各範圍已啟用的捷徑數，例如 `shortcuts enabled: user=0/6 all-users=4/6`；兩者皆為 0 時加註 `(none enabled)`。
+錯誤範例：
 
-`--show` 與 `--hide` 可同時使用，也可搭配 `--status`；只給 `--show` 或 `--hide` 時，變更後會自動列出狀態。
-
-### 輸出與 exit code
-
-狀態輸出格式：`<item>  shown|hidden  configured|default|shortcut|unavailable`。`configured` 表示登錄值已存在，`default` 表示尚未設定、使用 Windows 預設；`shortcut` 為桌面捷徑項目，`unavailable` 表示本系統不適用或無該捷徑目標。
-
-| exit code | 意義 |
-| --- | --- |
-| 0 | 成功 |
-| 1 | 參數錯誤 |
-| 2 | 環境檢查失敗 |
-| 3 | 寫入所有使用者桌面被拒（需系統管理員） |
+```powershell
+DesktopIcons_x64.exe --set align=lift        # Unknown setting or value: align=lift（應為 left 或 center），exit 1，不會寫入任何設定
+DesktopIcons_x64.exe --show nosuch           # Unknown item: nosuch，exit 1
+```
 
 ## 系統需求
 
 - Windows 10 1607 以上、Windows 11，或 Windows Server 2016、2019、2022、2025（需桌面環境，不支援 Server Core）。
 - 64 位元。
 - .NET Framework 4.6.2 以上（上述系統皆已內建）。
-- 啟動時會自動檢查，不符合則不執行。
+- 啟動時自動檢查：作業系統版本、64 位元、非 Server Core、.NET Framework 版本、HKCU 可寫入。任一不符則不執行：GUI 跳出錯誤視窗並附安裝網址，CLI 於 stderr 輸出英文訊息、exit code 2。
+- 桌面圖示、副檔名、桌面捷徑（目前使用者範圍）、工作列設定寫入 `HKCU` 或使用者桌面，不需系統管理員；寫入「所有使用者」桌面需要。
+- `classicmenu` 與工作列選項僅 Windows 11（build 22000 以上）可用。
 
 ## 建置
 
@@ -111,4 +213,4 @@ DesktopIcons_x64.exe --show all
 dotnet build -c Release
 ```
 
-目標 `net462`（.NET Framework 4.6.2）、x64。執行檔約 50 KB。
+目標 `net462`（.NET Framework 4.6.2）、x64。輸出：`bin\Release\net462\DesktopIcons_x64.exe`（約 60 KB，單一檔案，不需另裝執行階段）。

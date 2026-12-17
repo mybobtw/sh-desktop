@@ -107,3 +107,9 @@
 - 寫入後廣播 `WM_SETTINGCHANGE`（`TraySettings`），並提示重新啟動檔案總管；GUI 與經典右鍵選單共用同一個重啟詢問。
 - 限制：`IconSizePreference` 的 0（一律）與 2（已滿時）取自網路資料，未在本機驗證；本機驗證過的是 1（永不）與其餘三個值（對照目前設定畫面）。
 - 提示訊息統一為 `Restart Explorer (or sign out) for the change to take effect.`
+
+## 文件補充
+
+- `README.md` 重寫：GUI 說明、CLI 全部參數表、項目表、工作列選項表（含登錄值與預設值）、Windows 預設值對照、`--status` 輸出格式、exit code、使用範例與錯誤範例、系統需求。
+- 更正舊敘述：變更後不會自動列出狀態（需加 `-s`）；各設定不再一律「不需系統管理員」，寫入所有使用者桌面需要。
+- 補述 CLI 規則：參數先整體驗證再寫入，任一值不合法則整行不執行；不適用項目略過並於 stderr 提示。
