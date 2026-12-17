@@ -51,7 +51,9 @@ static class Env
     }
 }
 
-record Item(string Name, string Alias, string Path, string Value, int ShownVal, bool DefaultShown);
+// 登錄項目：Path/Value/ShownVal/DefaultShown。桌面捷徑項目：Lnk 不為 null，Target/Args/Icon/Style 描述捷徑
+record Item(string Name, string Alias, string Path, string Value, int ShownVal, bool DefaultShown,
+    string? Lnk = null, string Target = "", string Args = "", string Icon = "", int Style = 1);
 
 class MainForm : Form
 {
@@ -65,9 +67,19 @@ class MainForm : Form
         new("資源回收筒(R)", "recycle", IconKey, "{645FF040-5081-101B-9F08-00AA002F954E}", 0, true),
         new("控制台(O)", "control", IconKey, "{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}", 0, false),
         new("顯示檔案副檔名(E)", "ext", AdvKey, "HideFileExt", 0, false),
+        Lnk("顯示桌面(D)", "showdesktop", "顯示桌面.lnk", @"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe",
+            "-NoProfile -WindowStyle Hidden -Command \"(New-Object -ComObject Shell.Application).ToggleDesktop()\"", @"%SystemRoot%\explorer.exe,3", 7),
+        Lnk("網路和共用中心(C)", "netcenter", "網路和共用中心.lnk", @"%SystemRoot%\System32\control.exe", "/name Microsoft.NetworkAndSharingCenter", @"%SystemRoot%\System32\netcenter.dll,-1"),
+        Lnk("裝置和印表機(P)", "devices", "裝置和印表機.lnk", @"%SystemRoot%\System32\control.exe", "printers", @"%SystemRoot%\System32\DeviceCenter.dll,-1"),
+        Lnk("列印管理(T)", "printmgmt", "列印管理.lnk", @"%SystemRoot%\System32\printmanagement.msc", ""),
+        Lnk("檔案總管(F)", "explorer", "檔案總管.lnk", @"%SystemRoot%\explorer.exe", ""),
+        Lnk("命令提示字元(L)", "cmd", "命令提示字元.lnk", @"%SystemRoot%\System32\cmd.exe", ""),
     };
+    static Item Lnk(string name, string alias, string file, string target, string args, string icon = "", int style = 1) =>
+        new(name, alias, "", "", 0, false, file, target, args, icon, style);
     readonly CheckBox[] boxes = new CheckBox[Items.Length];
     readonly Label[] status = new Label[Items.Length];
+    readonly Label summary = new Label { Left = 0, Width = 440, Height = 28, TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.DarkSlateBlue, ForeColor = Color.White };
 
     [DllImport("shell32.dll")] static extern void SHChangeNotify(int e, int f, nint a, nint b);
     [DllImport("kernel32.dll")] static extern bool FreeConsole();
@@ -79,23 +91,64 @@ class MainForm : Form
         "  --status, -s        Show current state of all items\n" +
         "  --show <items>      Show items (comma-separated)\n" +
         "  --hide <items>      Hide items (comma-separated)\n" +
+        "  --scope <user|all>  Desktop shortcut scope: current user (default) or all users (needs admin)\n" +
         "  --help, -h, -?, /?  Show this help\n" +
         "\n" +
-        "Items:\n" +
+        "Desktop icon items:\n" +
         "  computer            This PC desktop icon\n" +
         "  docs                User's Files desktop icon\n" +
         "  network             Network desktop icon\n" +
         "  recycle             Recycle Bin desktop icon\n" +
         "  control             Control Panel desktop icon\n" +
         "  ext                 File name extensions (press F5 in open folders to refresh)\n" +
-        "  all                 All of the above";
+        "\n" +
+        "Desktop shortcut items (.lnk on the desktop; see --scope):\n" +
+        "  showdesktop         Show desktop\n" +
+        "  netcenter           Network and Sharing Center\n" +
+        "  devices             Devices and Printers\n" +
+        "  printmgmt           Print Management (if installed)\n" +
+        "  explorer            File Explorer\n" +
+        "  cmd                 Command Prompt\n" +
+        "\n" +
+        "Other:\n" +
+        "  all                 All items above\n" +
+        "\n" +
+        "Examples:\n" +
+        "  DesktopIcons_x64.exe --show cmd,explorer\n" +
+        "  DesktopIcons_x64.exe --scope all --show devices\n" +
+        "  DesktopIcons_x64.exe --status";
+
+    // 捷徑範圍：false = 目前使用者桌面；true = 所有使用者桌面（C:\Users\Public\Desktop，需系統管理員）
+    static bool AllUsers;
+    static string LnkPath(Item it, bool all) => System.IO.Path.Combine(Environment.GetFolderPath(
+        all ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory), it.Lnk!);
+    static string LnkPath(Item it) => LnkPath(it, AllUsers);
+    static int LnkTotal => Items.Count(x => x.Lnk != null);
+    static int LnkCount(bool all) => Items.Count(x => x.Lnk != null && File.Exists(LnkPath(x, all)));
+    // 捷徑目標在本系統不存在（如未安裝列印管理）則不可用
+    static bool Available(Item it) => it.Lnk == null || File.Exists(Environment.ExpandEnvironmentVariables(it.Target));
 
     static object? Raw(Item it) { using var k = Registry.CurrentUser.OpenSubKey(it.Path); return k?.GetValue(it.Value); }
-    static bool Has(Item it) => Raw(it) != null;
-    static bool Shown(Item it) => Raw(it) is { } v ? Convert.ToInt32(v) == it.ShownVal : it.DefaultShown;
+    static bool Has(Item it) => it.Lnk != null ? File.Exists(LnkPath(it)) : Raw(it) != null;
+    static bool Shown(Item it) => it.Lnk != null ? File.Exists(LnkPath(it)) : Raw(it) is { } v ? Convert.ToInt32(v) == it.ShownVal : it.DefaultShown;
 
     static void Set(Item it, bool show)
     {
+        if (it.Lnk != null)
+        {
+            string path = LnkPath(it);
+            if (!show) { if (File.Exists(path)) File.Delete(path); return; }
+            if (!Available(it)) return;
+            dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            dynamic l = sh.CreateShortcut(path);
+            l.TargetPath = Environment.ExpandEnvironmentVariables(it.Target);
+            l.Arguments = it.Args;
+            l.WindowStyle = it.Style;
+            string icon = Environment.ExpandEnvironmentVariables(it.Icon);
+            if (icon != "" && File.Exists(icon.Substring(0, icon.LastIndexOf(',')))) l.IconLocation = icon; // 圖示檔不存在就用目標預設圖示
+            l.Save();
+            return;
+        }
         using var k = Registry.CurrentUser.CreateSubKey(it.Path);
         k.SetValue(it.Value, show ? it.ShownVal : 1 - it.ShownVal, RegistryValueKind.DWord);
     }
@@ -111,6 +164,13 @@ class MainForm : Form
             string o = a[n].ToLowerInvariant();
             if (o is "--help" or "-h" or "-?" or "/?") { Console.WriteLine(Usage); return 0; }
             if (o is "--status" or "-s") { status = true; continue; }
+            if (o == "--scope" && n + 1 < a.Length)
+            {
+                string v = a[++n].ToLowerInvariant();
+                if (v is not ("user" or "all")) { Console.WriteLine(Usage); return 1; }
+                AllUsers = v == "all";
+                continue;
+            }
             if (o is not ("--show" or "--hide") || n + 1 >= a.Length) { Console.WriteLine(Usage); return 1; }
             foreach (var t in a[++n].ToLowerInvariant().Split(','))
             {
@@ -119,10 +179,27 @@ class MainForm : Form
                 foreach (int i in idx) want[i] = o == "--show";
             }
         }
-        foreach (var kv in want) Set(Items[kv.Key], kv.Value);
+        foreach (var kv in want)
+        {
+            if (kv.Value && !Available(Items[kv.Key])) { Console.Error.WriteLine($"{Items[kv.Key].Alias}: not available on this system, skipped"); continue; }
+            try { Set(Items[kv.Key], kv.Value); }
+            catch (UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine("Access denied writing to the all-users desktop. Administrator rights are required for --scope all. Run from an elevated prompt.");
+                return 3;
+            }
+            catch (System.Runtime.InteropServices.COMException e) when (AllUsers)
+            {
+                Console.Error.WriteLine("Cannot write to the all-users desktop (administrator rights may be required): " + e.Message);
+                return 3;
+            }
+        }
         if (want.Count > 0) Notify();
         if (status || want.Count == 0)
-            foreach (var it in Items) Console.WriteLine($"{it.Alias,-9} {(Shown(it) ? "shown" : "hidden"),-6} {(Has(it) ? "configured" : "default")}");
+            foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(it.Lnk != null ? (Available(it) ? "shortcut" : "unavailable") : Has(it) ? "configured" : "default")}");
+        if (status || want.Count == 0)
+            Console.WriteLine($"shortcuts enabled: user={LnkCount(false)}/{LnkTotal} all-users={LnkCount(true)}/{LnkTotal}" +
+                (LnkCount(false) + LnkCount(true) == 0 ? " (none enabled)" : ""));
         return 0;
     }
 
@@ -131,10 +208,14 @@ class MainForm : Form
         for (int i = 0; i < Items.Length; i++)
         {
             bool on = Shown(Items[i]), want = boxes[i].Checked;
-            status[i].Text = (on ? "顯示中" : "已隱藏") + (Has(Items[i]) ? "·已設定" : "·預設未設定");
+            if (!Available(Items[i])) { status[i].Text = "此系統未安裝"; status[i].BackColor = Color.Gray; boxes[i].Enabled = false; continue; }
+            status[i].Text = Items[i].Lnk != null ? (on ? "桌面已有捷徑" : "桌面無捷徑")
+                : (on ? "顯示中" : "已隱藏") + (Has(Items[i]) ? "·已設定" : "·預設未設定");
             status[i].BackColor = on ? Color.SeaGreen : Color.Gray;
             if (on != want) status[i].Text += "·待套用";
         }
+        int u = LnkCount(false), a = LnkCount(true);
+        summary.Text = $"桌面捷徑：目前使用者 {u}/{LnkTotal}．所有使用者 {a}/{LnkTotal}" + (u + a == 0 ? "．尚未啟用任何捷徑" : "");
     }
 
     public MainForm()
@@ -144,7 +225,7 @@ class MainForm : Form
         string face = new[] { "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI" }
             .FirstOrDefault(n => System.Drawing.FontFamily.Families.Any(f => f.Name == n)) ?? SystemFonts.MessageBoxFont!.Name;
         Font = new Font(face, 14f, GraphicsUnit.Pixel);
-        ClientSize = new Size(440, 430);
+        ClientSize = new Size(440, 510);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -165,14 +246,46 @@ class MainForm : Form
             logo.BringToFront();
         }
 
+        // 兩個頁籤：桌面圖示（含副檔名）、桌面捷徑；頁籤各用不同色彩
+        var tabs = new TabControl { Left = 0, Top = 40, Width = 440, Height = 330, DrawMode = TabDrawMode.OwnerDrawFixed, ItemSize = new Size(130, 32), SizeMode = TabSizeMode.Fixed };
+        var pages = new[] { new TabPage("桌面圖示"), new TabPage("桌面捷徑") };
+        var tabBack = new[] { Color.Goldenrod, Color.SaddleBrown };
+        var tabFore = new[] { Color.Black, Color.White };
+        tabs.TabPages.AddRange(pages);
+        tabs.DrawItem += (_, e) =>
+        {
+            using var b = new SolidBrush(tabBack[e.Index]);
+            e.Graphics.FillRectangle(b, e.Bounds);
+            var f = (e.State & DrawItemState.Selected) != 0 ? new Font(Font, FontStyle.Bold) : Font;
+            TextRenderer.DrawText(e.Graphics, pages[e.Index].Text, f, e.Bounds, tabFore[e.Index], TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        };
+        Controls.Add(tabs);
+
+        // 捷徑頁籤頂端：範圍選擇
+        var rbUser = new RadioButton { Text = "目前使用者", Left = 30, Top = 12, Width = 130, Checked = true };
+        var rbAll = new RadioButton { Text = "所有使用者（需系統管理員）", Left = 160, Top = 12, Width = 260 };
+        pages[1].Controls.Add(rbUser);
+        pages[1].Controls.Add(rbAll);
+        EventHandler scopeChanged = (_, _) =>
+        {
+            AllUsers = rbAll.Checked;
+            for (int i = 0; i < Items.Length; i++) if (Items[i].Lnk != null) boxes[i].Checked = Shown(Items[i]);
+            RefreshStatus();
+        };
+        rbUser.CheckedChanged += scopeChanged;
+
+        int[] row = { 0, 0 };
         for (int i = 0; i < Items.Length; i++)
         {
-            boxes[i] = new CheckBox { Text = Items[i].Name, Left = 30, Top = 56 + i * 40, Width = 150, Checked = Shown(Items[i]) };
-            status[i] = new Label { Left = 180, Top = 54 + i * 40, Width = 230, Height = 28, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White };
+            int t = Items[i].Lnk != null ? 1 : 0, y = (t == 1 ? 50 : 14) + row[t]++ * 40;
+            boxes[i] = new CheckBox { Text = Items[i].Name, Left = 30, Top = y, Width = 150, Checked = Shown(Items[i]) };
+            status[i] = new Label { Left = 180, Top = y - 2, Width = 230, Height = 28, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White };
             boxes[i].CheckedChanged += (_, _) => RefreshStatus();
-            Controls.Add(boxes[i]);
-            Controls.Add(status[i]);
+            pages[t].Controls.Add(boxes[i]);
+            pages[t].Controls.Add(status[i]);
         }
+        summary.Top = 374;
+        Controls.Add(summary);
         RefreshStatus();
 
         Button Btn(string t, int x, int y, Color c, EventHandler h)
@@ -183,17 +296,28 @@ class MainForm : Form
             Controls.Add(b);
             return b;
         }
-        Btn("全選", 40, 300, Color.Teal, (_, _) => Array.ForEach(boxes, c => c.Checked = true));
-        Btn("取消全選", 170, 300, Color.MediumPurple, (_, _) => Array.ForEach(boxes, c => c.Checked = false));
-        Btn("確定", 40, 375, Color.SeaGreen, (_, _) => { Apply(); Close(); });
-        Btn("套用", 170, 375, Color.DarkOrange, (_, _) => Apply());
-        Btn("取消", 300, 375, Color.Firebrick, (_, _) => Close());
+        Btn("全選", 40, 410, Color.Teal, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = true; });
+        Btn("取消全選", 170, 410, Color.MediumPurple, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = false; });
+        Btn("確定", 40, 460, Color.SeaGreen, (_, _) => { if (Apply()) Close(); });
+        Btn("套用", 170, 460, Color.DarkOrange, (_, _) => Apply());
+        Btn("取消", 300, 460, Color.Firebrick, (_, _) => Close());
     }
 
-    void Apply()
+    bool Apply()
     {
-        for (int i = 0; i < Items.Length; i++) Set(Items[i], boxes[i].Checked);
+        try
+        {
+            for (int i = 0; i < Items.Length; i++)
+                if (Items[i].Lnk == null || (boxes[i].Enabled && boxes[i].Checked != Shown(Items[i]))) Set(Items[i], boxes[i].Checked);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException || (AllUsers && e is System.Runtime.InteropServices.COMException))
+        {
+            MessageBox.Show("寫入「所有使用者」桌面失敗，可能需要系統管理員權限。\n請以系統管理員身分重新執行本程式，或改選「目前使用者」。\n\n" + e.Message, "權限不足", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            RefreshStatus();
+            return false;
+        }
         Notify();
         RefreshStatus();
+        return true;
     }
 }

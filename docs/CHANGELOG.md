@@ -57,3 +57,20 @@
 - GUI：跳出錯誤視窗，列出缺少的項目與安裝網址。
 - CLI：英文訊息輸出到 stderr，exit code 為 2。
 - 限制：若 .NET Framework 完全缺少或低於 4.0，程式在 CLR 載入階段就無法啟動，檢查碼不會執行。
+
+## 桌面捷徑與頁籤
+
+- 新增桌面捷徑項目：顯示桌面、網路和共用中心、裝置和印表機、列印管理、檔案總管、命令提示字元。以 `WScript.Shell` 建立／刪除目前使用者桌面上的 `.lnk`。
+- 目標：`powershell.exe`（呼叫 `Shell.Application.ToggleDesktop()`）、`control.exe /name Microsoft.NetworkAndSharingCenter`、`control.exe printers`、`printmanagement.msc`、`explorer.exe`、`cmd.exe`。
+- 目標不存在（如未安裝列印管理）時，GUI 該項停用並顯示「此系統未安裝」；CLI 略過並提示。
+- GUI 改為兩個頁籤「桌面圖示」「桌面捷徑」，頁籤各用不同色彩；視窗高度 470px。
+- `csproj` 加入 `Microsoft.CSharp` 參考（`dynamic` COM 呼叫所需）。
+- 已知限制：捷徑圖示多為 `control.exe` 預設圖示；「顯示桌面」捷徑會短暫啟動 PowerShell，實際切換桌面的效果未實測。
+
+## 桌面捷徑：所有使用者與啟用檢查
+
+- 捷徑頁籤新增範圍選項：「目前使用者」（`%USERPROFILE%\Desktop`）、「所有使用者」（`C:\Users\Public\Desktop`）。切換範圍時，勾選與狀態標籤會改為該範圍的實際情況。
+- GUI 底部新增摘要列，顯示兩個範圍各自已啟用的捷徑數（N/6），都為 0 時註明「尚未啟用任何捷徑」。
+- CLI 新增 `--scope user|all`；`--status` 末行輸出 `shortcuts enabled: user=N/6 all-users=M/6`。
+- 寫入所有使用者桌面被拒（`UnauthorizedAccessException`）時，GUI 跳出權限不足視窗，CLI 輸出錯誤、exit code 3。
+- 不預先判斷是否為系統管理員，而是直接嘗試寫入並處理失敗：本機測試中 `IsInRole(Administrator)` 與實際寫入權限結果不一致，故以實際寫入結果為準。

@@ -13,6 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
     <EmbeddedResource Include="user.ico" LogicalName="user.ico" />
     <EmbeddedResource Include="logo.png" LogicalName="logo.png" />
   </ItemGroup>
