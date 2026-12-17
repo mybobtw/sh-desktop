@@ -1,0 +1,59 @@
+# 異動紀錄
+
+日期：2026-12-17
+
+## 專案
+
+- 新增 `DesktopIcons_x64.csproj`、`Program.cs`：以 C#（`net8.0-windows`、x64、WinForms）改寫原 `桌面顯示_本機-控制台_圖示.cmd`。
+- 新增 `.gitignore`、`README.md`，初始化 git 並推送至 GitHub（private）：`mybobtw/sh-desktop`。
+
+## 功能
+
+| 項目 | 說明 |
+| --- | --- |
+| 桌面圖示設定 | 電腦、使用者的文件、網路、資源回收筒、控制台。寫入 `HKCU\...\Explorer\HideDesktopIcons\NewStartPanel`，`0` 顯示、`1` 隱藏。 |
+| 副檔名顯示 | 寫入 `HKCU\...\Explorer\Advanced\HideFileExt`，`0` 顯示、`1` 隱藏。 |
+| 狀態判斷 | GUI 狀態標籤顯示「顯示中／已隱藏」，以及「已設定（登錄值存在）／預設未設定」，勾選與目前狀態不同時加「待套用」。 |
+| 預設值修正 | 登錄值不存在時，資源回收筒預設為顯示，其餘為隱藏。 |
+| CLI | `--status`、`--show <items>`、`--hide <items>`、`--help`（`-h`、`-?`、`/?`）。項目：`computer docs network recycle control ext all`。訊息為英文，每個參數一行。 |
+| 圖示與 logo | 依 `user.svg` 重繪為 `user.ico`（16～256px）與 `logo.png`，用於 exe 圖示、視窗圖示、視窗頂端 logo。 |
+
+## UI
+
+- GUI 維持正體中文，字型 14px。
+- 標題列、狀態標籤、確定／套用／取消按鈕使用不同色彩。
+
+## 行為修正
+
+- 輸出類型由 `WinExe` 改為 `Exe`，讓 `cmd` 等待 CLI 結束，提示字元才會正常回來。
+- 無參數開 GUI 時呼叫 `FreeConsole()` 脫離主控台。
+
+## 已知限制
+
+- 已開啟的資料夾視窗需按 F5 才會反映副檔名變更。
+- 雙擊 exe 時主控台視窗可能閃現（未實測）。
+- 未實作：排程、系統匣駐留、開機自動啟動、環境檢查、數位簽章。
+- AGENTS.md 規定 MSVC；本專案為 C#，使用 .NET SDK 建置。
+
+## 縮小執行檔
+
+- 目標框架由 `net8.0-windows`（自含單檔，約 68 MB）改為 `net462`，執行檔約 46 KB。
+- 目標系統皆內建 .NET Framework 4.6.2 以上：Windows 10 1607+、Windows 11、Server 2016、2019、2022、2025。
+- 程式碼配合調整：以 `Application.EnableVisualStyles()` 取代 `ApplicationConfiguration.Initialize()`；補 `IsExternalInit`；DPI 改由 `app.manifest` 宣告。
+- 不相容：Windows 10 1607 之前的版本。
+
+## 啟動環境檢查
+
+啟動時（GUI 與 CLI 皆然）先檢查，任一項不符即不執行：
+
+| 檢查 | 條件 |
+| --- | --- |
+| 作業系統版本 | build >= 14393（Windows 10 1607 / Server 2016） |
+| 位元 | 64 位元 Windows |
+| 桌面環境 | 非 Server Core |
+| .NET Framework | Release >= 394802（4.6.2） |
+| 登錄權限 | 可寫入 HKCU |
+
+- GUI：跳出錯誤視窗，列出缺少的項目與安裝網址。
+- CLI：英文訊息輸出到 stderr，exit code 為 2。
+- 限制：若 .NET Framework 完全缺少或低於 4.0，程式在 CLR 載入階段就無法啟動，檢查碼不會執行。

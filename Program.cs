@@ -1,13 +1,56 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
+var problem = Env.Check();
+if (problem != null)
+{
+    if (args.Length > 0) { Console.Error.WriteLine("Environment check failed: " + problem.En); return 2; }
+    MainForm.DetachConsole();
+    MessageBox.Show(problem.Zh, "環境檢查失敗", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    return 2;
+}
 if (args.Length > 0) return MainForm.Cli(args);
 MainForm.DetachConsole();
-ApplicationConfiguration.Initialize();
+Application.EnableVisualStyles();
+Application.SetCompatibleTextRenderingDefault(false);
 Application.Run(new MainForm());
 return 0;
 
 // ShownVal: 登錄值等於它時為「顯示」；Default: 值不存在時 Windows 的預設（true = 顯示）
+namespace System.Runtime.CompilerServices { static class IsExternalInit { } } // record 所需（net462 無）
+
+// 啟動前環境檢查；不符合則不執行。回傳 null 表示通過
+record Problem(string En, string Zh);
+
+static class Env
+{
+    const int MinBuild = 14393;      // Windows 10 1607 / Server 2016
+    const int MinNetRelease = 394802; // .NET Framework 4.6.2
+
+    public static Problem? Check()
+    {
+        using var nt = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+        if (!int.TryParse(nt?.GetValue("CurrentBuildNumber") as string, out int build) || build < MinBuild)
+            return new Problem($"Windows 10 1607 (build {MinBuild}) / Server 2016 or later is required (found build {build}).",
+                    $"需要 Windows 10 1607（build {MinBuild}）/ Server 2016 以上，目前 build 為 {build}。\n請升級作業系統。");
+        if (!Environment.Is64BitOperatingSystem)
+            return new Problem("A 64-bit Windows is required.", "需要 64 位元 Windows。");
+        if (nt?.GetValue("InstallationType") as string == "Server Core")
+            return new Problem("Server Core has no desktop shell. Install the Desktop Experience edition.",
+                    "Server Core 沒有桌面環境，無法使用。請改用「桌面體驗」版本。");
+        using var net = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full");
+        if (!(net?.GetValue("Release") is int rel) || rel < MinNetRelease)
+            return new Problem(".NET Framework 4.6.2 or later is required. Install: https://dotnet.microsoft.com/download/dotnet-framework",
+                    ".NET Framework 4.6.2 以上為必要元件。\n安裝網址：https://dotnet.microsoft.com/download/dotnet-framework");
+        try { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"); }
+        catch (Exception e)
+        {
+            return new Problem("Cannot write HKCU registry: " + e.Message, "無法寫入 HKCU 登錄：" + e.Message);
+        }
+        return null;
+    }
+}
+
 record Item(string Name, string Alias, string Path, string Value, int ShownVal, bool DefaultShown);
 
 class MainForm : Form
@@ -31,7 +74,7 @@ class MainForm : Form
     public static void DetachConsole() => FreeConsole(); // GUI 模式不佔用主控台
 
     const string Usage =
-        "Usage: DesktopIcons.exe [options]\n" +
+        "Usage: DesktopIcons_x64.exe [options]\n" +
         "  (no options)        Open the GUI\n" +
         "  --status, -s        Show current state of all items\n" +
         "  --show <items>      Show items (comma-separated)\n" +
@@ -76,7 +119,7 @@ class MainForm : Form
                 foreach (int i in idx) want[i] = o == "--show";
             }
         }
-        foreach (var (i, show) in want) Set(Items[i], show);
+        foreach (var kv in want) Set(Items[kv.Key], kv.Value);
         if (want.Count > 0) Notify();
         if (status || want.Count == 0)
             foreach (var it in Items) Console.WriteLine($"{it.Alias,-9} {(Shown(it) ? "shown" : "hidden"),-6} {(Has(it) ? "configured" : "default")}");
@@ -97,7 +140,10 @@ class MainForm : Form
     public MainForm()
     {
         Text = "桌面圖示設定";
-        Font = new Font("Microsoft JhengHei UI", 14f, GraphicsUnit.Pixel);
+        // 英文版 Server 可能沒有微軟正黑體，依序回退
+        string face = new[] { "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI" }
+            .FirstOrDefault(n => System.Drawing.FontFamily.Families.Any(f => f.Name == n)) ?? SystemFonts.MessageBoxFont!.Name;
+        Font = new Font(face, 14f, GraphicsUnit.Pixel);
         ClientSize = new Size(440, 380);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -114,7 +160,7 @@ class MainForm : Form
         using (var ico = asm.GetManifestResourceStream("user.ico")!) Icon = new Icon(ico);
         using (var png = asm.GetManifestResourceStream("logo.png")!)
         {
-            var logo = new PictureBox { Image = new Bitmap(png), SizeMode = PictureBoxSizeMode.Zoom, Left = 8, Top = 4, Width = 28, Height = 28, BackColor = Color.SteelBlue };
+            var logo = new PictureBox { Image = new Bitmap(new Bitmap(png)), SizeMode = PictureBoxSizeMode.Zoom, Left = 8, Top = 4, Width = 28, Height = 28, BackColor = Color.SteelBlue };
             Controls.Add(logo);
             logo.BringToFront();
         }
