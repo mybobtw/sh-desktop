@@ -51,13 +51,16 @@ static class Env
     }
 }
 
+// KeyOnly：只看登錄機碼是否存在（Win11 經典右鍵選單）。
 // 登錄項目：Path/Value/ShownVal/DefaultShown。桌面捷徑項目：Lnk 不為 null，Target/Args/Icon/Style 描述捷徑
 record Item(string Name, string Alias, string Path, string Value, int ShownVal, bool DefaultShown,
-    string? Lnk = null, string Target = "", string Args = "", string Icon = "", int Style = 1);
+    string? Lnk = null, string Target = "", string Args = "", string Icon = "", int Style = 1, bool KeyOnly = false);
 
 class MainForm : Form
 {
     const string IconKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel";
+    // Win11 經典右鍵選單：HKCU 下建立此 CLSID 的 InprocServer32（預設值為空）即啟用，刪除整個 CLSID 機碼即還原
+    const string ClassicKey = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
     const string AdvKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     static readonly Item[] Items =
     {
@@ -67,6 +70,7 @@ class MainForm : Form
         new("資源回收筒(R)", "recycle", IconKey, "{645FF040-5081-101B-9F08-00AA002F954E}", 0, true),
         new("控制台(O)", "control", IconKey, "{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}", 0, false),
         new("顯示檔案副檔名(E)", "ext", AdvKey, "HideFileExt", 0, false),
+        new("經典右鍵選單(Win11)", "classicmenu", ClassicKey + @"\InprocServer32", "", 0, false, KeyOnly: true),
         Lnk("顯示桌面(D)", "showdesktop", "顯示桌面.lnk", @"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe",
             "-NoProfile -WindowStyle Hidden -Command \"(New-Object -ComObject Shell.Application).ToggleDesktop()\"", @"%SystemRoot%\explorer.exe,3", 7),
         Lnk("網路和共用中心(C)", "netcenter", "網路和共用中心.lnk", @"%SystemRoot%\System32\control.exe", "/name Microsoft.NetworkAndSharingCenter", @"%SystemRoot%\System32\netcenter.dll,-1"),
@@ -101,6 +105,7 @@ class MainForm : Form
         "  recycle             Recycle Bin desktop icon\n" +
         "  control             Control Panel desktop icon\n" +
         "  ext                 File name extensions (press F5 in open folders to refresh)\n" +
+        "  classicmenu         Classic right-click menu on Windows 11 (restart Explorer or sign out to apply)\n" +
         "\n" +
         "Desktop shortcut items (.lnk on the desktop; see --scope):\n" +
         "  showdesktop         Show desktop\n" +
@@ -126,14 +131,21 @@ class MainForm : Form
     static int LnkTotal => Items.Count(x => x.Lnk != null);
     static int LnkCount(bool all) => Items.Count(x => x.Lnk != null && File.Exists(LnkPath(x, all)));
     // 捷徑目標在本系統不存在（如未安裝列印管理）則不可用
-    static bool Available(Item it) => it.Lnk == null || File.Exists(Environment.ExpandEnvironmentVariables(it.Target));
+    static bool Available(Item it) => it.Lnk != null ? File.Exists(Environment.ExpandEnvironmentVariables(it.Target))
+        : !it.KeyOnly || Environment.OSVersion.Version.Build >= 22000; // 經典右鍵選單僅 Win11 適用
 
     static object? Raw(Item it) { using var k = Registry.CurrentUser.OpenSubKey(it.Path); return k?.GetValue(it.Value); }
     static bool Has(Item it) => it.Lnk != null ? File.Exists(LnkPath(it)) : Raw(it) != null;
-    static bool Shown(Item it) => it.Lnk != null ? File.Exists(LnkPath(it)) : Raw(it) is { } v ? Convert.ToInt32(v) == it.ShownVal : it.DefaultShown;
+    static bool Shown(Item it) => it.KeyOnly ? Raw(it) is string : it.Lnk != null ? File.Exists(LnkPath(it)) : Raw(it) is { } v ? Convert.ToInt32(v) == it.ShownVal : it.DefaultShown;
 
     static void Set(Item it, bool show)
     {
+        if (it.KeyOnly)
+        {
+            if (show) { using var ck = Registry.CurrentUser.CreateSubKey(it.Path); ck.SetValue("", "", RegistryValueKind.String); }
+            else Registry.CurrentUser.DeleteSubKeyTree(ClassicKey, false);
+            return;
+        }
         if (it.Lnk != null)
         {
             string path = LnkPath(it);
@@ -195,8 +207,10 @@ class MainForm : Form
             }
         }
         if (want.Count > 0) Notify();
+        if (want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly)))
+            Console.WriteLine("Restart Explorer (or sign out) for the classic menu change to take effect.");
         if (status || want.Count == 0)
-            foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(it.Lnk != null ? (Available(it) ? "shortcut" : "unavailable") : Has(it) ? "configured" : "default")}");
+            foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(!Available(it) ? "unavailable" : it.Lnk != null ? "shortcut" : Has(it) ? "configured" : "default")}");
         if (status || want.Count == 0)
             Console.WriteLine($"shortcuts enabled: user={LnkCount(false)}/{LnkTotal} all-users={LnkCount(true)}/{LnkTotal}" +
                 (LnkCount(false) + LnkCount(true) == 0 ? " (none enabled)" : ""));
@@ -208,8 +222,9 @@ class MainForm : Form
         for (int i = 0; i < Items.Length; i++)
         {
             bool on = Shown(Items[i]), want = boxes[i].Checked;
-            if (!Available(Items[i])) { status[i].Text = "此系統未安裝"; status[i].BackColor = Color.Gray; boxes[i].Enabled = false; continue; }
-            status[i].Text = Items[i].Lnk != null ? (on ? "桌面已有捷徑" : "桌面無捷徑")
+            if (!Available(Items[i])) { status[i].Text = Items[i].KeyOnly ? "僅 Windows 11 適用" : "此系統未安裝"; status[i].BackColor = Color.Gray; boxes[i].Enabled = false; continue; }
+            status[i].Text = Items[i].KeyOnly ? (on ? "經典選單" : "Win11 預設選單")
+                : Items[i].Lnk != null ? (on ? "桌面已有捷徑" : "桌面無捷徑")
                 : (on ? "顯示中" : "已隱藏") + (Has(Items[i]) ? "·已設定" : "·預設未設定");
             status[i].BackColor = on ? Color.SeaGreen : Color.Gray;
             if (on != want) status[i].Text += "·待套用";
@@ -278,7 +293,7 @@ class MainForm : Form
         for (int i = 0; i < Items.Length; i++)
         {
             int t = Items[i].Lnk != null ? 1 : 0, y = (t == 1 ? 50 : 14) + row[t]++ * 40;
-            boxes[i] = new CheckBox { Text = Items[i].Name, Left = 30, Top = y, Width = 150, Checked = Shown(Items[i]) };
+            boxes[i] = new CheckBox { Text = Items[i].Name, Left = 30, Top = y, Width = 160, Checked = Shown(Items[i]) };
             status[i] = new Label { Left = 180, Top = y - 2, Width = 230, Height = 28, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White };
             boxes[i].CheckedChanged += (_, _) => RefreshStatus();
             pages[t].Controls.Add(boxes[i]);
@@ -305,10 +320,15 @@ class MainForm : Form
 
     bool Apply()
     {
+        bool classicChanged = false;
         try
         {
             for (int i = 0; i < Items.Length; i++)
-                if (Items[i].Lnk == null || (boxes[i].Enabled && boxes[i].Checked != Shown(Items[i]))) Set(Items[i], boxes[i].Checked);
+                if ((Items[i].Lnk == null && !Items[i].KeyOnly) || (boxes[i].Enabled && boxes[i].Checked != Shown(Items[i])))
+                {
+                    if (Items[i].KeyOnly) classicChanged = true;
+                    Set(Items[i], boxes[i].Checked);
+                }
         }
         catch (Exception e) when (e is UnauthorizedAccessException || (AllUsers && e is System.Runtime.InteropServices.COMException))
         {
@@ -318,6 +338,9 @@ class MainForm : Form
         }
         Notify();
         RefreshStatus();
+        if (classicChanged && MessageBox.Show("經典右鍵選單的變更需重新啟動檔案總管才會生效。\n現在重新啟動嗎？（開啟中的資料夾視窗會關閉）", "重新啟動檔案總管",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c taskkill /f /im explorer.exe & start explorer.exe") { CreateNoWindow = true, UseShellExecute = false });
         return true;
     }
 }

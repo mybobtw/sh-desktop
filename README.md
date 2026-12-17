@@ -31,6 +31,7 @@ DesktopIcons_x64.exe [options]
 | `recycle` | 資源回收筒 桌面圖示 |
 | `control` | 控制台 桌面圖示 |
 | `ext` | 檔案副檔名（已開啟的資料夾需按 F5 更新） |
+| `classicmenu` | Windows 11 經典（Win10 樣式）右鍵選單。建立／刪除 `HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}`；需重新啟動檔案總管或登出才生效。僅 Windows 11 適用 |
 | `showdesktop` | 桌面捷徑：顯示桌面 |
 | `netcenter` | 桌面捷徑：網路和共用中心 |
 | `devices` | 桌面捷徑：裝置和印表機 |
@@ -59,6 +60,9 @@ DesktopIcons_x64.exe --show ext
 # 在所有使用者桌面建立命令提示字元捷徑（需系統管理員）
 DesktopIcons_x64.exe --scope all --show cmd
 
+# 啟用 Win11 經典右鍵選單（之後重啟檔案總管）
+DesktopIcons_x64.exe --show classicmenu
+
 # 全部顯示
 DesktopIcons_x64.exe --show all
 ```
@@ -69,7 +73,7 @@ DesktopIcons_x64.exe --show all
 
 ### 輸出與 exit code
 
-狀態輸出格式：`<item>  shown|hidden  configured|default|shortcut|unavailable`。`configured` 表示登錄值已存在，`default` 表示尚未設定、使用 Windows 預設；`shortcut` 為桌面捷徑項目，`unavailable` 表示本系統無該捷徑目標。
+狀態輸出格式：`<item>  shown|hidden  configured|default|shortcut|unavailable`。`configured` 表示登錄值已存在，`default` 表示尚未設定、使用 Windows 預設；`shortcut` 為桌面捷徑項目，`unavailable` 表示本系統不適用或無該捷徑目標。
 
 | exit code | 意義 |
 | --- | --- |

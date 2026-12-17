@@ -74,3 +74,22 @@
 - CLI 新增 `--scope user|all`；`--status` 末行輸出 `shortcuts enabled: user=N/6 all-users=M/6`。
 - 寫入所有使用者桌面被拒（`UnauthorizedAccessException`）時，GUI 跳出權限不足視窗，CLI 輸出錯誤、exit code 3。
 - 不預先判斷是否為系統管理員，而是直接嘗試寫入並處理失敗：本機測試中 `IsInRole(Administrator)` 與實際寫入權限結果不一致，故以實際寫入結果為準。
+
+## Win11 經典右鍵選單
+
+- 新增項目「經典右鍵選單(Win11)」（CLI 名 `classicmenu`），放在「桌面圖示」頁籤。
+- 等同 `reg add "HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" /f /ve`：啟用時建立該機碼（預設值為空），停用時刪除整個 CLSID 機碼。
+- 狀態以機碼是否存在判斷；只在 Windows 11（build >= 22000）可用，其他系統該項停用並顯示「僅 Windows 11 適用」，CLI 顯示 `unavailable`。
+- 變更後需重新啟動檔案總管或登出才生效：GUI 套用後詢問是否立即重啟檔案總管；CLI 僅提示，不自動重啟。
+- `--show all` 與「全選」現在也包含此項。
+
+## 其他異動（補記）
+
+- 改名：專案與執行檔由 `DesktopIcons` 改為 `DesktopIcons_x64`（`DesktopIcons_x64.csproj`、`DesktopIcons_x64.exe`）。
+- 「全選」「取消全選」按鈕：只作用在目前所在頁籤的項目，已停用（不適用）的項目略過。
+- 圖示修正：「裝置和印表機」改用 `DeviceCenter.dll,-1`、「網路和共用中心」改用 `netcenter.dll,-1`（取自登錄中這兩個項目註冊的圖示）；圖示檔不存在時退回目標程式預設圖示。
+- CLI 說明（`/?`）改為英文，每個參數與項目各一行，並分成「Desktop icon items」「Desktop shortcut items」「Other」三組，附範例。
+- 狀態輸出改為英文：`shown|hidden` 加 `configured|default|shortcut|unavailable`。
+- 輸出類型為 `Exe`（主控台子系統），GUI 模式啟動時呼叫 `FreeConsole()`。
+- 注意：舊名稱的 `DesktopIcons.exe` 不含捷徑功能，不要與新檔混用。
+- 發佈：GitHub Release 以時間戳記 `YYYYMMDD_HHMMSS` 為版本號，附 `DesktopIcons_x64.exe`；exe 尚未數位簽章。
