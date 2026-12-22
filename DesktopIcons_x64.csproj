@@ -12,8 +12,8 @@
     <!-- 產品版本：建置時間，格式 年.月.日-時:分:秒（顯示於檔案內容的「產品版本」） -->
     <InformationalVersion>$([System.DateTime]::Now.ToString('yyyy.MM.dd-HH:mm:ss'))</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <!-- 單一輸出：所有組態都輸出到 publish\（中間檔仍在 obj\） -->
-    <OutputPath>publish\</OutputPath>
+    <!-- 單一輸出：所有組態都輸出到 build\（中間檔仍在 obj\） -->
+    <OutputPath>build\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>

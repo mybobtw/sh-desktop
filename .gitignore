@@ -4,4 +4,4 @@ obj/
 *.user
 *.suo
 *.pdb
-publish/
+build/

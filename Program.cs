@@ -9,6 +9,19 @@ if (problem != null)
     MessageBox.Show(problem.Zh, "環境檢查失敗", MessageBoxButtons.OK, MessageBoxIcon.Error);
     return 2;
 }
+// 單一執行個體（GUI 與 CLI 共用）；只查詢說明或版本的指令不受限
+Mutex? mutex = null;
+bool infoOnly = args.Any(a => a.ToLowerInvariant() is "--help" or "-h" or "-?" or "/?" or "--version" or "-v");
+if (!infoOnly && !SingleInstance.TryAcquire(out mutex))
+{
+    if (args.Length > 0) { Console.Error.WriteLine("Another instance of DesktopIcons_x64 is already running. Close it and try again."); return 4; }
+    MainForm.DetachConsole();
+    Application.EnableVisualStyles();
+    MessageBox.Show("程式已在執行中，請勿重複開啟。", "桌面圖示設定", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    SingleInstance.ShowExisting();
+    return 4;
+}
+using var held = mutex; // 持有到程序結束
 if (args.Length > 0) return MainForm.Cli(args);
 MainForm.DetachConsole();
 Application.EnableVisualStyles();
@@ -16,7 +29,6 @@ Application.SetCompatibleTextRenderingDefault(false);
 Application.Run(new MainForm());
 return 0;
 
-// ShownVal: 登錄值等於它時為「顯示」；Default: 值不存在時 Windows 的預設（true = 顯示）
 namespace System.Runtime.CompilerServices { static class IsExternalInit { } } // record 所需（net462 無）
 
 // 啟動前環境檢查；不符合則不執行。回傳 null 表示通過
@@ -51,21 +63,65 @@ static class Env
     }
 }
 
+static class SingleInstance
+{
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    // 取得具名 mutex；回傳 false 表示已有另一個執行個體
+    public static bool TryAcquire(out Mutex? mutex)
+    {
+        mutex = null;
+        try
+        {
+            mutex = new Mutex(false, @"Local\DesktopIcons_x64");
+            if (mutex.WaitOne(0)) return true;
+            mutex.Dispose();
+            mutex = null;
+            return false;
+        }
+        catch (AbandonedMutexException) { return true; }       // 前一個程序異常結束，視為已取得
+        catch (UnauthorizedAccessException) { return false; }  // 另一個執行個體以系統管理員身分執行
+    }
+
+    // 還原並帶出既有的主視窗（若它正顯示訊息框，帶出訊息框）
+    public static void ShowExisting()
+    {
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        foreach (var other in System.Diagnostics.Process.GetProcessesByName(me.ProcessName))
+            using (other)
+            {
+                if (other.Id == me.Id || other.SessionId != me.SessionId) continue;
+                var h = other.MainWindowHandle;
+                if (h == IntPtr.Zero) continue;
+                if (IsIconic(h)) ShowWindow(h, 9); // SW_RESTORE
+                SetForegroundWindow(GetLastActivePopup(h));
+                return;
+            }
+    }
+}
+
+// ShownVal: 登錄值等於它時為「顯示」；Default: 值不存在時 Windows 的預設（true = 顯示）
 // KeyOnly：只看登錄機碼是否存在（Win11 經典右鍵選單）。
 // 登錄項目：Path/Value/ShownVal/DefaultShown。桌面捷徑項目：Lnk 不為 null，Target/Args/Icon/Style 描述捷徑
 record Item(string Name, string Alias, string Path, string Value, int ShownVal, bool DefaultShown,
     string? Lnk = null, string Target = "", string Args = "", string Icon = "", int Style = 1, bool KeyOnly = false);
 
-// 下拉式選項：登錄 DWORD 值（HKCU\...\Explorer\Advanced）與其可選項
+// 下拉式選項：登錄 DWORD 值與其可選項。Key 為 null 表示 HKCU\...\Explorer\Advanced；
+// MachineFallback：HKCU 沒有值時唯讀參考 HKLM 同一路徑（寫入一律只寫 HKCU）
 record Opt(string Label, string Cli, int Val);
-record Choice(string Name, string Alias, string ValueName, int Default, Opt[] Opts);
+record Choice(string Name, string Alias, string ValueName, int Default, Opt[] Opts,
+    string? Key = null, bool Win11Only = true, bool MachineFallback = false);
 
-class MainForm : Form
+partial class MainForm : Form
 {
     const string IconKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel";
     // Win11 經典右鍵選單：HKCU 下建立此 CLSID 的 InprocServer32（預設值為空）即啟用，刪除整個 CLSID 機碼即還原
     const string ClassicKey = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
     const string AdvKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    const string ExplorerKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer";
     static readonly Item[] Items =
     {
         new("電腦(M)", "computer", IconKey, "{20D04FE0-3AEA-1069-A2D8-08002B30309D}", 0, false),
@@ -75,8 +131,8 @@ class MainForm : Form
         new("控制台(O)", "control", IconKey, "{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}", 0, false),
         new("顯示檔案副檔名(E)", "ext", AdvKey, "HideFileExt", 0, false),
         new("經典右鍵選單(Win11)", "classicmenu", ClassicKey + @"\InprocServer32", "", 0, false, KeyOnly: true),
-        Lnk("顯示桌面(D)", "showdesktop", "顯示桌面.lnk", @"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe",
-            "-NoProfile -WindowStyle Hidden -Command \"(New-Object -ComObject Shell.Application).ToggleDesktop()\"", @"%SystemRoot%\explorer.exe,3", 7),
+        Lnk("顯示桌面(D)", "showdesktop", "顯示桌面.lnk", @"%SystemRoot%\explorer.exe",
+            "shell:::{3080F90D-D7AD-11D9-BD98-0000947B0257}", @"%SystemRoot%\explorer.exe,-103"),
         Lnk("網路和共用中心(C)", "netcenter", "網路和共用中心.lnk", @"%SystemRoot%\System32\control.exe", "/name Microsoft.NetworkAndSharingCenter", @"%SystemRoot%\System32\netcenter.dll,-1"),
         Lnk("裝置和印表機(P)", "devices", "裝置和印表機.lnk", @"%SystemRoot%\System32\control.exe", "printers", @"%SystemRoot%\System32\DeviceCenter.dll,-1"),
         Lnk("列印管理(T)", "printmgmt", "列印管理.lnk", @"%SystemRoot%\System32\printmanagement.msc", ""),
@@ -97,18 +153,28 @@ class MainForm : Form
         // 工作列項目
         new("工作檢視", "task-view", "ShowTaskViewButton", 1, OnOff),
         new("繼續", "resume", "IsEnabled", 1, OnOff),
+        // 檔案總管（所有支援的 Windows 版本）
+        new("磁碟機代號位置", "drive-letters", "ShowDriveLettersFirst", 0,
+            new Opt[] { new("標籤之後", "after", 0), new("標籤之前", "before", 4), new("僅網路磁碟機在前", "network-first", 1), new("不顯示", "hidden", 2) },
+            ExplorerKey, Win11Only: false, MachineFallback: true),
     };
     static bool TaskbarAvailable => Environment.OSVersion.Version.Build >= 22000;
-    static int ChoiceVal(Choice c) { using var k = Registry.CurrentUser.OpenSubKey(AdvKey); return k?.GetValue(c.ValueName) is int v ? v : c.Default; }
+    static bool ChoiceAvailable(Choice c) => !c.Win11Only || TaskbarAvailable;
+    static int ChoiceVal(Choice c)
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(c.Key ?? AdvKey);
+        if (k?.GetValue(c.ValueName) is int v) return v;
+        if (c.MachineFallback)
+        {
+            using var m = Registry.LocalMachine.OpenSubKey(c.Key ?? AdvKey);
+            if (m?.GetValue(c.ValueName) is int mv) return mv;
+        }
+        return c.Default;
+    }
     static Opt CurOpt(Choice c) { int v = ChoiceVal(c); return c.Opts.FirstOrDefault(o => o.Val == v) ?? c.Opts.First(o => o.Val == c.Default); }
-    static void SetChoice(Choice c, int v) { using var k = Registry.CurrentUser.CreateSubKey(AdvKey); k.SetValue(c.ValueName, v, RegistryValueKind.DWord); }
+    static void SetChoice(Choice c, int v) { using var k = Registry.CurrentUser.CreateSubKey(c.Key ?? AdvKey); k.SetValue(c.ValueName, v, RegistryValueKind.DWord); }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint SendMessageTimeout(nint h, int msg, nint w, string l, int f, int t, out nint r);
     static void NotifyTaskbar() => SendMessageTimeout((nint)0xFFFF, 0x1A, 0, "TraySettings", 2, 3000, out _); // WM_SETTINGCHANGE
-    readonly ComboBox[] combos = new ComboBox[Choices.Length];
-    readonly CheckBox[] boxes = new CheckBox[Items.Length];
-    readonly Label[] status = new Label[Items.Length];
-    readonly Label summary = new Label { Left = 0, Width = 440, Height = 28, TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.DarkSlateBlue, ForeColor = Color.White };
-
     [DllImport("shell32.dll")] static extern void SHChangeNotify(int e, int f, nint a, nint b);
     [DllImport("kernel32.dll")] static extern bool FreeConsole();
     public static void DetachConsole() => FreeConsole(); // GUI 模式不佔用主控台
@@ -119,7 +185,7 @@ class MainForm : Form
         "  --status, -s        Show current state of all items\n" +
         "  --show <items>      Show items (comma-separated)\n" +
         "  --hide <items>      Hide items (comma-separated)\n" +
-        "  --set <name=value>  Set a Windows 11 taskbar option (comma-separated, see below)\n" +
+        "  --set <name=value>  Set an option (comma-separated, see below)\n" +
         "  --version, -v       Show the product version\n" +
         "  --quiet, -q         Suppress hints after a change (errors and --status output are still shown)\n" +
         "  --scope <user|all>  Desktop shortcut scope: current user (default) or all users (needs admin)\n" +
@@ -149,6 +215,10 @@ class MainForm : Form
         "  small-icons=always|full|never       Show smaller taskbar buttons\n" +
         "  task-view=on|off                    Task View button\n" +
         "  resume=on|off                       Resume badge notifications\n" +
+        "\n" +
+        "File Explorer options for --set (all supported Windows):\n" +
+        "  drive-letters=after|before|network-first|hidden\n" +
+        "                                      Drive letter position relative to the volume label\n" +
         "\n" +
         "Other:\n" +
         "  all                 All items above\n" +
@@ -263,176 +333,25 @@ class MainForm : Form
                 return 3;
             }
         }
-        bool taskbarChanged = false;
+        bool choiceChanged = false;
         foreach (var kv in sets)
         {
-            if (!TaskbarAvailable) { Console.Error.WriteLine($"{kv.Key.Alias}: not available on this system, skipped"); continue; }
+            if (!ChoiceAvailable(kv.Key)) { Console.Error.WriteLine($"{kv.Key.Alias}: not available on this system, skipped"); continue; }
             SetChoice(kv.Key, kv.Value);
-            taskbarChanged = true;
+            choiceChanged = true;
         }
-        if (want.Count > 0 || taskbarChanged) Notify();
-        if (taskbarChanged) NotifyTaskbar();
-        if (!quiet && (taskbarChanged || want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly))))
+        if (want.Count > 0 || choiceChanged) Notify();
+        if (choiceChanged) NotifyTaskbar();
+        if (!quiet && (choiceChanged || want.ContainsKey(Array.FindIndex(Items, x => x.KeyOnly))))
             Console.WriteLine("Restart Explorer (or sign out) for the change to take effect.");
         bool noChange = want.Count == 0 && sets.Count == 0;
         if (status || noChange)
             foreach (var it in Items) Console.WriteLine($"{it.Alias,-12} {(Shown(it) ? "shown" : "hidden"),-6} {(!Available(it) ? "unavailable" : it.Lnk != null ? "shortcut" : Has(it) ? "configured" : "default")}");
         if (status || noChange)
-            foreach (var c in Choices) Console.WriteLine($"{c.Alias,-13} {(TaskbarAvailable ? CurOpt(c).Cli : "unavailable")}");
+            foreach (var c in Choices) Console.WriteLine($"{c.Alias,-13} {(ChoiceAvailable(c) ? CurOpt(c).Cli : "unavailable")}");
         if (status || noChange)
             Console.WriteLine($"shortcuts enabled: user={LnkCount(false)}/{LnkTotal} all-users={LnkCount(true)}/{LnkTotal}" +
                 (LnkCount(false) + LnkCount(true) == 0 ? " (none enabled)" : ""));
         return 0;
-    }
-
-    void RefreshStatus()
-    {
-        for (int i = 0; i < Items.Length; i++)
-        {
-            bool on = Shown(Items[i]), want = boxes[i].Checked;
-            if (!Available(Items[i])) { status[i].Text = Items[i].KeyOnly ? "僅 Windows 11 適用" : "此系統未安裝"; status[i].BackColor = Color.Gray; boxes[i].Enabled = false; continue; }
-            status[i].Text = Items[i].KeyOnly ? (on ? "經典選單" : "Win11 預設選單")
-                : Items[i].Lnk != null ? (on ? "桌面已有捷徑" : "桌面無捷徑")
-                : (on ? "顯示中" : "已隱藏") + (Has(Items[i]) ? "·已設定" : "·預設未設定");
-            status[i].BackColor = on ? Color.SeaGreen : Color.Gray;
-            if (on != want) status[i].Text += "·待套用";
-        }
-        int u = LnkCount(false), a = LnkCount(true);
-        summary.Text = $"桌面捷徑：目前使用者 {u}/{LnkTotal}．所有使用者 {a}/{LnkTotal}" + (u + a == 0 ? "．尚未啟用任何捷徑" : "");
-    }
-
-    public MainForm()
-    {
-        Text = "桌面圖示設定";
-        // 英文版 Server 可能沒有微軟正黑體，依序回退
-        string face = new[] { "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI" }
-            .FirstOrDefault(n => System.Drawing.FontFamily.Families.Any(f => f.Name == n)) ?? SystemFonts.MessageBoxFont!.Name;
-        Font = new Font(face, 14f, GraphicsUnit.Pixel);
-        ClientSize = new Size(440, 550);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
-
-        Controls.Add(new Label
-        {
-            Text = "勾選要顯示的項目", Left = 0, Top = 0, Width = 440, Height = 36,
-            TextAlign = ContentAlignment.MiddleCenter,
-            BackColor = Color.SteelBlue, ForeColor = Color.White,
-        });
-
-        var asm = System.Reflection.Assembly.GetExecutingAssembly();
-        using (var ico = asm.GetManifestResourceStream("user.ico")!) Icon = new Icon(ico);
-        using (var png = asm.GetManifestResourceStream("logo.png")!)
-        {
-            var logo = new PictureBox { Image = new Bitmap(new Bitmap(png)), SizeMode = PictureBoxSizeMode.Zoom, Left = 8, Top = 4, Width = 28, Height = 28, BackColor = Color.SteelBlue };
-            Controls.Add(logo);
-            logo.BringToFront();
-        }
-
-        // 兩個頁籤：桌面圖示（含副檔名）、桌面捷徑；頁籤各用不同色彩
-        var tabs = new TabControl { Left = 0, Top = 40, Width = 440, Height = 370, DrawMode = TabDrawMode.OwnerDrawFixed, ItemSize = new Size(125, 32), SizeMode = TabSizeMode.Fixed };
-        var pages = new[] { new TabPage("桌面圖示"), new TabPage("桌面捷徑"), new TabPage("工作列") };
-        var tabBack = new[] { Color.Goldenrod, Color.SaddleBrown, Color.DarkOliveGreen };
-        var tabFore = new[] { Color.Black, Color.White, Color.White };
-        tabs.TabPages.AddRange(pages);
-        tabs.DrawItem += (_, e) =>
-        {
-            using var b = new SolidBrush(tabBack[e.Index]);
-            e.Graphics.FillRectangle(b, e.Bounds);
-            var f = (e.State & DrawItemState.Selected) != 0 ? new Font(Font, FontStyle.Bold) : Font;
-            TextRenderer.DrawText(e.Graphics, pages[e.Index].Text, f, e.Bounds, tabFore[e.Index], TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        };
-        Controls.Add(tabs);
-
-        // 捷徑頁籤頂端：範圍選擇
-        var rbUser = new RadioButton { Text = "目前使用者", Left = 30, Top = 12, Width = 130, Checked = true };
-        var rbAll = new RadioButton { Text = "所有使用者（需系統管理員）", Left = 160, Top = 12, Width = 260 };
-        pages[1].Controls.Add(rbUser);
-        pages[1].Controls.Add(rbAll);
-        EventHandler scopeChanged = (_, _) =>
-        {
-            AllUsers = rbAll.Checked;
-            for (int i = 0; i < Items.Length; i++) if (Items[i].Lnk != null) boxes[i].Checked = Shown(Items[i]);
-            RefreshStatus();
-        };
-        rbUser.CheckedChanged += scopeChanged;
-
-        int[] row = { 0, 0 };
-        for (int i = 0; i < Items.Length; i++)
-        {
-            int t = Items[i].Lnk != null ? 1 : 0, y = (t == 1 ? 50 : 14) + row[t]++ * 40;
-            boxes[i] = new CheckBox { Text = Items[i].Name, Left = 30, Top = y, Width = 160, Checked = Shown(Items[i]) };
-            status[i] = new Label { Left = 180, Top = y - 2, Width = 230, Height = 28, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White };
-            boxes[i].CheckedChanged += (_, _) => RefreshStatus();
-            pages[t].Controls.Add(boxes[i]);
-            pages[t].Controls.Add(status[i]);
-        }
-        for (int j = 0; j < Choices.Length; j++)
-        {
-            var c = Choices[j];
-            int y = 12 + j * 36;
-            pages[2].Controls.Add(new Label { Text = c.Name, Left = 20, Top = y, Width = 230, Height = 28, TextAlign = ContentAlignment.MiddleLeft });
-            combos[j] = new ComboBox { Left = 255, Top = y, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, Enabled = TaskbarAvailable };
-            foreach (var op in c.Opts) combos[j].Items.Add(op.Label);
-            combos[j].SelectedIndex = Array.IndexOf(c.Opts, CurOpt(c));
-            pages[2].Controls.Add(combos[j]);
-        }
-        pages[2].Controls.Add(new Label
-        {
-            Text = TaskbarAvailable ? "變更後需重新啟動檔案總管才會完全生效" : "工作列選項僅 Windows 11 適用",
-            Left = 20, Top = 12 + Choices.Length * 36, Width = 400, Height = 28, ForeColor = Color.DimGray,
-        });
-        summary.Top = 414;
-        Controls.Add(summary);
-        RefreshStatus();
-
-        Button Btn(string t, int x, int y, Color c, EventHandler h)
-        {
-            var b = new Button { Text = t, Left = x, Top = y, Width = 100, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = c, ForeColor = Color.White };
-            b.FlatAppearance.BorderSize = 0;
-            b.Click += h;
-            Controls.Add(b);
-            return b;
-        }
-        Btn("全選", 40, 450, Color.Teal, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = true; });
-        Btn("取消全選", 170, 450, Color.MediumPurple, (_, _) => { foreach (var c in tabs.SelectedTab.Controls.OfType<CheckBox>()) if (c.Enabled) c.Checked = false; });
-        Btn("確定", 40, 500, Color.SeaGreen, (_, _) => { if (Apply()) Close(); });
-        Btn("套用", 170, 500, Color.DarkOrange, (_, _) => Apply());
-        Btn("取消", 300, 500, Color.Firebrick, (_, _) => Close());
-    }
-
-    bool Apply()
-    {
-        bool classicChanged = false, taskbarChanged = false;
-        try
-        {
-            for (int i = 0; i < Items.Length; i++)
-                if ((Items[i].Lnk == null && !Items[i].KeyOnly) || (boxes[i].Enabled && boxes[i].Checked != Shown(Items[i])))
-                {
-                    if (Items[i].KeyOnly) classicChanged = true;
-                    Set(Items[i], boxes[i].Checked);
-                }
-        }
-        catch (Exception e) when (e is UnauthorizedAccessException || (AllUsers && e is System.Runtime.InteropServices.COMException))
-        {
-            MessageBox.Show("寫入「所有使用者」桌面失敗，可能需要系統管理員權限。\n請以系統管理員身分重新執行本程式，或改選「目前使用者」。\n\n" + e.Message, "權限不足", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            RefreshStatus();
-            return false;
-        }
-        for (int j = 0; j < Choices.Length; j++)
-        {
-            if (!combos[j].Enabled) continue;
-            var opt = Choices[j].Opts[combos[j].SelectedIndex];
-            if (opt.Val == ChoiceVal(Choices[j])) continue;
-            SetChoice(Choices[j], opt.Val);
-            taskbarChanged = true;
-        }
-        Notify();
-        if (taskbarChanged) NotifyTaskbar();
-        RefreshStatus();
-        if ((classicChanged || taskbarChanged) && MessageBox.Show("經典右鍵選單／工作列的變更需重新啟動檔案總管才會生效。\n現在重新啟動嗎？（開啟中的資料夾視窗會關閉）", "重新啟動檔案總管",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c taskkill /f /im explorer.exe & start explorer.exe") { CreateNoWindow = true, UseShellExecute = false });
-        return true;
     }
 }

@@ -141,7 +141,7 @@
 ### 補充：相關程式碼一併移除
 
 - 移除 `search`、`widgets` 專用的程式碼：`Choice.Key` 欄位（只有搜尋使用不同機碼）、CLI 與 GUI 的「受 Windows 保護、寫入被拒」處理、exit code 4、開啟 `ms-settings:taskbar` 的詢問視窗。
-- 因此前述「工作列：搜尋、工作檢視、小工具、繼續」一節中，與 `search`、`widgets`、exit code 4、被拒處理相關的描述已不適用；現行 exit code 為 0 到 3。
+- 因此前述「工作列：搜尋、工作檢視、小工具、繼續」一節中，與 `search`、`widgets`、exit code 4、被拒處理相關的描述已不適用；當時 exit code 為 0 到 3（之後新增 4，見「自繪介面」相關紀錄）。
 
 ## 產品版本
 
@@ -157,3 +157,43 @@
 - 代價：雙擊或以捷徑開啟 GUI 時，Windows 會先建立主控台視窗，程式隨即 `FreeConsole()`，因此可能閃一下黑視窗。
 - 曾試改為 `WinExe` 並附加父主控台，可消除閃現，但 CLI 的提示字元會先於輸出出現且多一個提示行，已還原為現行作法。
 - 要避免閃現：用 `start` 開啟，或建立捷徑並將「執行」設為「最小化」。
+
+## 輸出資料夾改為 build\
+
+- `OutputPath` 由 `publish\` 改為 `build\`，`.gitignore` 同步改為忽略 `build/`。建置結果：`build\DesktopIcons_x64.exe`。
+- 舊的 `publish\`、`bin\` 資料夾已移除。先前紀錄中的 `publish\` 路徑以本節為準。
+
+## 自繪介面
+
+- GUI 改為全自繪：單一無邊框分層視窗、深海軍藍卡片與暖琥珀光暈，GDI+ 繪圖，滑鼠與鍵盤自行做命中測試。程式碼在 `Gui.cs`。功能、CLI 輸出與登錄寫入邏輯不變。
+- `app.manifest` 改為 Per-Monitor V2 DPI 感知。
+- 限制：自繪控制項不支援螢幕閱讀器；未在 Windows Server 2016 與多螢幕混合 DPI 環境實測。
+
+## 「顯示桌面」捷徑不再使用 PowerShell
+
+- `showdesktop` 改為 `explorer.exe shell:::{3080F90D-D7AD-11D9-BD98-0000947B0257}`，圖示 `explorer.exe,-103`，一般視窗樣式。
+- 先前建立的捷徑仍保留舊的 PowerShell 目標，需執行 `--show showdesktop` 重新建立才會更新。
+
+## 文字清晰度
+
+- 原因：繪製文字時仍套用 `PixelOffsetMode.Half`（字形偏移半個像素）、文字起點為小數座標、灰階反鋸齒偏淡。
+- 修正：文字改用預設像素偏移、起點取整數；深色底用 ClearType，彩色底（選中頁籤、按鈕、狀態標籤）用灰階反鋸齒以避免色邊。
+
+## 單一執行個體
+
+- 以具名 mutex `Local\DesktopIcons_x64` 限制同一登入工作階段只能執行一個（GUI 與 CLI）；說明與版本指令除外。
+- 重複開啟 GUI 會提示並帶出原視窗；重複執行 CLI 於 stderr 提示、exit code 4、不做任何變更。
+
+## 固定 100 DPI
+
+- 介面固定以 100 DPI（比例 100/96）繪製，跨螢幕或變更顯示縮放時不改變比例；程序仍為 Per-Monitor V2，Windows 不會做點陣拉伸。
+- 外圍留白由 12 加大為 14（邏輯像素），光暈不再被裁掉 1px；矩形與文字起點對齊整數像素。視窗大小 550×538 像素。
+- 限制：高 DPI 螢幕上不會放大。
+
+## 磁碟機代號位置
+
+- 新增 `--set drive-letters=after|before|network-first|hidden` 與 GUI「磁碟機代號位置」下拉選單，適用所有支援的 Windows 版本。
+- 登錄值 `ShowDriveLettersFirst`（`Software\Microsoft\Windows\CurrentVersion\Explorer`）：讀取順序 HKCU > HKLM > 0；只寫入 HKCU。
+- 第三個頁籤改名為「工作列／檔案總管」。
+- 優先順序實測（Windows 11 build 26300，HKLM = 4，以 `SHGetFileInfoW` 讀取 C: 顯示名稱，每次新程序）：HKCU 不存在或 4 時代號在前；0、1 時代號在後；2 時不顯示代號。確認 HKCU 覆蓋 HKLM。
+- 未實測：重新啟動檔案總管後的畫面、網路磁碟機、其他 Windows 版本。
