@@ -2,8 +2,28 @@
 target/
 Cargo.lock
 
-# Build output
+# Build output & runtime user config
 build/
+DesktopIcons_x64.xml
+
+# Certificates, private keys, and sensitive files (NEVER upload to GitHub)
+*.pfx
+*.p12
+*.cer
+*.crt
+*.der
+*.pem
+*.key
+*.pvk
+*.spc
+*.snk
+*.jks
+*.keystore
+.env
+.env.*
+*secret*
+*credential*
+*.token
 
 # MSVC / C++ / Visual Studio
 .vs/

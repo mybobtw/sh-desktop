@@ -15,7 +15,7 @@
 | 版本號格式 | `VERSIONINFO` 內嵌「檔案版本」與「產品版本」皆為建置時間戳記 `YYYYMMDD_HHMMSS`（輸出檔名固定不含版本號） |
 | 授權 | `MIT License`（根目錄 `LICENSE`、`Copyright (c) 2026 mybobtw`） |
 | GitHub | `mybobtw/sh-desktop`（`main` 分支與 GitHub Releases） |
-| 文件 | [README.md](../README.md)（使用與建置說明）、[CHANGELOG.md](CHANGELOG.md)（異動紀錄）、[PROMPTS.md](PROMPTS.md)（本文件） |
+| 文件 | [README.md](../README.md)（使用與建置說明）、[CHANGELOG.md](CHANGELOG.md)（異動紀錄）、[SECURITY_AUDIT.md](SECURITY_AUDIT.md)（安全稽核與簽章／SHA-256）、[PROMPTS.md](PROMPTS.md)（本文件） |
 
 開發規範與限制：
 
@@ -256,3 +256,15 @@
 85. `22:00` commit
 86. `22:06` 刪除不必要的檔案
 87. `22:11` 請確定相關資料寫入 .md，特別是 UI/UX 的提示詞要完整
+88. `22:12` commit , push github , releae
+89. `22:15`
+
+   ```text
+   .加入簽章資訊、檔案資訊及SHA-256
+   .不得將憑證及機敏文件上傳至 github 或任一公開網路中
+   .檢查是否有木馬行為？
+   .原始碼統一放入 \src、文件統一放入 \docs、編譯後的執行檔統一放入 \build
+   .更新及說明等相關文件，並寫入 .md
+   .刪除不必要的檔案
+   .commit and push github , release
+   ```

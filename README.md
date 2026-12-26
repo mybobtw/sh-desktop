@@ -10,7 +10,7 @@
 - 檔案總管：磁碟機代號位置（所有支援的 Windows 版本）。
 - 自動化排程與系統整合：支援「每日」或「每週」指定時間自動套用設定、排程啟用時關閉視窗縮小至系統匣待命、支援隨 Windows 開機自動啟動並隱藏至系統匣。
 
-異動紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)，專案資料與完整 UI/UX 提示詞紀錄見 [docs/PROMPTS.md](docs/PROMPTS.md)。
+異動紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)，專案資料與完整 UI/UX 提示詞紀錄見 [docs/PROMPTS.md](docs/PROMPTS.md)，安全性與木馬稽核／簽章／SHA-256 紀錄見 [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)。
 
 ## GUI
 
@@ -156,11 +156,28 @@ DesktopIcons_x64.exe --set align=left,combine=never,drive-letters=before -q -s
 - **免安裝 .NET Framework 與 VC++ Redistributable**：採用靜態 CRT 連結，僅相依 Windows 系統內建 DLL。
 - 啟動時自動檢查：作業系統版本、64 位元架構、非 Server Core、`gdiplus.dll` 可用性、`HKCU` 可寫入；任一不符即彈出提示視窗附修復指令（CLI 回傳 exit code 2）。
 
-## 版本
+## 檔案資訊、簽章狀態與 SHA-256
 
-內嵌資源 `VERSIONINFO` 的「檔案版本」與「產品版本」皆於建置當下自動產生時間戳記格式 `YYYYMMDD_HHMMSS`（檔案右鍵 > 內容 > 詳細資料，或執行 `DesktopIcons_x64.exe --version` 可見）。輸出檔名固定為 `DesktopIcons_x64.exe`，不含版本號。
+| 項目 | 內容 |
+| --- | --- |
+| 執行檔 | `build\DesktopIcons_x64.exe`（PE x64，靜態 CRT） |
+| 檔案版本／產品版本 | `20261226_221650`（`YYYYMMDD_HHMMSS`，每次建置自動更新） |
+| 檔案大小 | `463,360 bytes`（約 `452.5 KB`） |
+| 數位簽章狀態 | `NotSigned`（未簽章；絕不將任何憑證或私鑰存放於專案或上傳至公開網路） |
+| SHA-256 | `b0dbdc0d383d848c881d91b7ecff413e25d5ff1a167f519f61ca14ed0d2a0833` |
+| 安全稽核 | 經靜態安全與木馬行為稽核確認無任何木馬、後門或異常網路連線（詳見 [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)） |
 
-## 建置
+驗證雜湊值：
+
+```bat
+certutil -hashfile DesktopIcons_x64.exe SHA256
+```
+
+## 目錄結構與建置
+
+- `src\`：所有 Rust 應用程式原始碼。
+- `docs\`：所有專案 `.md` 文件（除根目錄必要之 `README.md` 與 `LICENSE`）。
+- `build\`：編譯產出執行檔 `DesktopIcons_x64.exe`、校驗檔 `DesktopIcons_x64.exe.sha256` 與執行期同目錄設定檔 `DesktopIcons_x64.xml`。
 
 需具備 Rust 工具鏈（`x86_64-pc-windows-msvc`）與 Visual Studio Build Tools（含 Windows SDK `rc.exe`）：
 
@@ -168,13 +185,14 @@ DesktopIcons_x64.exe --set align=left,combine=never,drive-letters=before -q -s
 build.cmd
 ```
 
-或於開發人員命令提示字元中執行：
+若本機 Windows 憑證庫已有程式碼簽章憑證，可透過環境變數指定指紋於本機自動簽章（不儲存任何憑證檔於專案中）：
 
 ```bat
-cargo build --release --target x86_64-pc-windows-msvc
+set CODESIGN_THUMBPRINT=<YOUR_CERT_SHA1_THUMBPRINT>
+build.cmd
 ```
 
-建置產出：`build\DesktopIcons_x64.exe`（約 405 KB 原生 64 位元單一執行檔）。
+建置產出：`build\DesktopIcons_x64.exe` 與 `build\DesktopIcons_x64.exe.sha256`。
 
 ## 授權
 
