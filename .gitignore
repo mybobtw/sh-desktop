@@ -1,7 +1,22 @@
-bin/
-obj/
+# Rust / Cargo
+target/
+Cargo.lock
+
+# Build output
+build/
+
+# MSVC / C++ / Visual Studio
 .vs/
 *.user
 *.suo
 *.pdb
-build/
+*.obj
+*.res
+*.ilk
+*.exp
+*.lib
+x64/
+Debug/
+Release/
+bin/
+obj/

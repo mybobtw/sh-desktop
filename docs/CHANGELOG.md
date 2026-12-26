@@ -197,3 +197,32 @@
 - 第三個頁籤改名為「工作列／檔案總管」。
 - 優先順序實測（Windows 11 build 26300，HKLM = 4，以 `SHGetFileInfoW` 讀取 C: 顯示名稱，每次新程序）：HKCU 不存在或 4 時代號在前；0、1 時代號在後；2 時不顯示代號。確認 HKCU 覆蓋 HKLM。
 - 未實測：重新啟動檔案總管後的畫面、網路磁碟機、其他 Windows 版本。
+
+---
+
+日期：2026-12-26
+
+## Rust 原生 64 位元全面重寫
+
+- 全面改寫為 **Rust（`x86_64-pc-windows-msvc`）** 原生 64 位元應用程式，移除舊 C# 原始碼（`DesktopIcons_x64.csproj`、`Program.cs`、`Gui.cs`）。
+- **零外部相依與靜態 CRT**：無任何第三方 crate，並透過 `.cargo/config.toml` 啟用 `+crt-static`，消除 `VCRUNTIME140.dll` 與 .NET Framework 相依，僅依賴 Windows 系統內建 DLL（單檔約 405 KB）。
+- **模組化架構**：拆分為 `src/win32.rs`、`src/gdip.rs`、`src/env.rs`、`src/settings.rs`、`src/schedule.rs`、`src/cli.rs`、`src/gui.rs`、`src/main.rs`，並以 `build.rs` 與 `build.cmd` 自動編譯內嵌資源。
+- **RAII 資源管理**：所有 GDI+（`Bitmap`、`Graphics`、`Pen`、`Brush`、`Font`、`FontFamily`、`Path`、`StringFormat`）、`DIBSection`、Registry Handle 與 COM 介面皆以 Rust `Drop` 完整封裝，確保無記憶體洩漏。
+- **原生 COM 捷徑建立**：以原生 `IShellLinkW` + `IPersistFile` 取代 `WScript.Shell`，同時修正圖示路徑不含逗號索引時的防呆處理。
+- **Per-Monitor V2 動態 DPI 縮放**：取消原版固定 100 DPI 限制，改為透過 `GetDpiForWindow` 與 `WM_DPICHANGED` 隨螢幕縮放自動重建繪圖資源並重排重繪。
+- **自動化排程、系統匣駐留與開機自動啟動**：
+  - GUI 新增第 4 頁籤「排程／系統」（翠綠色視覺區隔），支援「每日」或「每週」指定時間自動套用設定快照，並提供「立即執行」按鈕與標題列即時時鐘。
+  - 排程啟用時，關閉視窗改為縮小至系統匣（`Shell_NotifyIconW`）背景待命，右鍵選單提供「顯示視窗」「立即套用排程設定」「結束程式」。
+  - 支援設定隨 Windows 開機自動啟動（`HKCU\...\Run` 帶 `--tray` 參數），啟動後直接隱藏至系統匣待命。
+  - 單一執行個體防呆升級：重複開啟 GUI 時透過自訂視窗訊息（`RegisterWindowMessageW`）喚醒並還原既有主視窗（包含隱藏於系統匣中的視窗）。
+- **環境檢查強化**：啟動時檢查 OS Build ≥ 14393、64 位元架構、非 Server Core、`gdiplus.dll` 可用性與 `HKCU` 寫入權限，失敗時於提示視窗提供修復指令；純查詢 `--version` / `--help` 不受寫入權限限制。
+- **版本號與授權**：
+  - `build.rs` 自動將建置時間戳記 `YYYYMMDD_HHMMSS` 寫入 `VERSIONINFO` 的「檔案版本（`FileVersion`）」與「產品版本（`ProductVersion`）」，輸出檔名維持固定 `build\DesktopIcons_x64.exe`。
+  - 根目錄新增 MIT `LICENSE` 檔案，並更新 `.gitignore`（涵蓋 Rust `target/`、MSVC 與 `build/`）。
+- **版權頁籤**：
+  - GUI 新增第 5 個頁籤「版權」（玫瑰粉視覺區隔），融合使用說明、可點擊之推廣網站（`https://web.ija.one`）與專案網址（`https://github.com/mybobtw`）、`Copyright (c) 2026 mybobtw`、建置版本與完整 `MIT License` 原文。
+  - 授權條文捲動區支援**滑鼠拖曳捲軸滑塊與點擊軌道**、滑鼠滾輪（`WM_MOUSEWHEEL`）以及鍵盤（`↑`/`↓`/`PageUp`/`PageDown`/`Home`/`End`）捲動；超連結懸停切換手形游標並以預設瀏覽器開啟。
+- **佈景主題即時切換與統一 XML 設定檔**：
+  - 新增 `src/theme.rs` 與右上角「佈景主題」下拉選單，預設採用「**清爽辦公（淺）**」（`#F4F6F9` 主背景、`#FFFFFF` 面板、`#CBD5E1` 邊框、`#1E293B` 主文字、`#475569` 輔助文字、`#2563EB` 主強調色），另提供「深海琥珀（深）」「柔霧護眼（淺）」「極夜石板（深）」共 4 種主題，切換後立即重建底圖並更新全介面色彩無須重啟。
+  - 新增 `src/config.rs`，將應用程式所有設定（佈景主題、捷徑範圍、排程頻率／時間、開機自動啟動狀態、上次執行紀錄、所有項目與工作列選項快照）統一儲存於與執行檔同目錄之 `DesktopIcons_x64.xml`（採用安全原子寫入），GUI 與 CLI 變更皆同步保存。
+
