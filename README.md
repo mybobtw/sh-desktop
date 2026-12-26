@@ -10,7 +10,7 @@
 - 檔案總管：磁碟機代號位置（所有支援的 Windows 版本）。
 - 自動化排程與系統整合：支援「每日」或「每週」指定時間自動套用設定、排程啟用時關閉視窗縮小至系統匣待命、支援隨 Windows 開機自動啟動並隱藏至系統匣。
 
-異動紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+異動紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)，專案資料與完整 UI/UX 提示詞紀錄見 [docs/PROMPTS.md](docs/PROMPTS.md)。
 
 ## GUI
 
