@@ -20,11 +20,12 @@ copy /y "target\x86_64-pc-windows-msvc\release\DesktopIcons_x64.exe" "build\Desk
 if errorlevel 1 exit /b %errorlevel%
 
 rem Optional Authenticode signing via local Windows Certificate Store (never store certs in repo)
-if defined CODESIGN_THUMBPRINT (
-    where signtool.exe >nul 2>&1
-    if not errorlevel 1 (
+where signtool.exe >nul 2>&1
+if not errorlevel 1 (
+    if defined CODESIGN_THUMBPRINT (
         signtool.exe sign /fd SHA256 /sha1 "%CODESIGN_THUMBPRINT%" /tr http://timestamp.digicert.com /td SHA256 /d "DesktopIcons_x64" "build\DesktopIcons_x64.exe"
-        if errorlevel 1 exit /b %errorlevel%
+    ) else (
+        signtool.exe sign /fd SHA256 /n "DesktopIcons_x64 (self-signed)" /tr http://timestamp.digicert.com /td SHA256 /d "DesktopIcons_x64" "build\DesktopIcons_x64.exe" >nul 2>&1
     )
 )
 

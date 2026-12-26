@@ -1,6 +1,7 @@
 mod cli;
 mod config;
 mod env;
+mod fileinfo;
 mod gdip;
 mod gui;
 mod schedule;

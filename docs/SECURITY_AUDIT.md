@@ -10,14 +10,14 @@
 | --- | --- |
 | 檔案名稱 | `DesktopIcons_x64.exe`（位於 `build\`） |
 | 檔案描述（`FileDescription`） | Windows 桌面圖示、捷徑、工作列與排程設定工具 |
-| 檔案版本（`FileVersion`） | `20261226_221650` |
-| 產品版本（`ProductVersion`） | `20261226_221650` |
+| 檔案版本（`FileVersion`） | `20261226_223025` |
+| 產品版本（`ProductVersion`） | `20261226_223025` |
 | 原始檔名（`OriginalFilename`） | `DesktopIcons_x64.exe` |
 | 目標架構 | Windows x64（PE32+，`Machine: 0x8664`） |
-| 檔案大小 | `463,360 bytes`（約 `452.5 KB`） |
+| 檔案大小 | `483,144 bytes`（約 `471.8 KB`） |
 | 編譯方式 | Rust（`x86_64-pc-windows-msvc`）、靜態 CRT（`+crt-static`）、零第三方 crate |
 | 授權 | `MIT License`（`Copyright (c) 2026 mybobtw`） |
-| **SHA-256** | `b0dbdc0d383d848c881d91b7ecff413e25d5ff1a167f519f61ca14ed0d2a0833` |
+| **SHA-256** | `cab3fe8628e0e0a2fdabc6a65d2c540f4a9838a88ef1f3d1ead306010074ef7d` |
 | 校驗檔案 | `build\DesktopIcons_x64.exe.sha256` |
 
 ### 雜湊值驗證指令（Windows）
@@ -26,7 +26,7 @@
 certutil -hashfile DesktopIcons_x64.exe SHA256
 ```
 
-比對輸出是否完全相符：`b0dbdc0d383d848c881d91b7ecff413e25d5ff1a167f519f61ca14ed0d2a0833`（不分大小寫）。
+比對輸出是否完全相符：`cab3fe8628e0e0a2fdabc6a65d2c540f4a9838a88ef1f3d1ead306010074ef7d`（不分大小寫）；亦可直接執行 `DesktopIcons_x64.exe --info` 或於 GUI「版權」頁籤查看即時計算結果。
 
 ---
 
@@ -36,9 +36,10 @@ certutil -hashfile DesktopIcons_x64.exe SHA256
 
 | 項目 | 狀態 |
 | --- | --- |
-| Authenticode 狀態 | `NotSigned`（未簽章） |
-| 簽章者憑證 | 無（本機目前未匯入受信任 CA 程式碼簽章憑證） |
-| 簽章檢核指令 | `signtool.exe verify /pa DesktopIcons_x64.exe` |
+| Authenticode 狀態 | 已簽章（自簽程式碼簽章，SHA-256） |
+| 簽章者主體（Signer） | `CN=DesktopIcons_x64 (self-signed)`（RSA 2048，僅存於本機 `CurrentUser\My`） |
+| 時間戳記伺服器（Timestamp） | `CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O="DigiCert, Inc.", C=US`（RFC 3161 SHA-256） |
+| 簽章檢核指令 | `DesktopIcons_x64.exe --info` 或 `signtool.exe verify /pa DesktopIcons_x64.exe` |
 
 ### 憑證與機敏資料零外洩原則
 
@@ -66,7 +67,9 @@ build.cmd
 ### 2. 惡意技術指標檢查：**通過（0 命中）**
 - **行程／DLL 注入**：無 `CreateRemoteThread`、`VirtualAllocEx`、`WriteProcessMemory`、`OpenProcess`、`NtCreateThreadEx`。
 - **鍵盤／螢幕／剪貼簿側錄**：無全域鉤子（`SetWindowsHookEx`）、無背景按鍵監聽（`GetAsyncKeyState`）、無剪貼簿竊取或螢幕擷取。
-- **動態載入 DLL（`LoadLibraryW`）**：僅 `src/env.rs` 於啟動環境檢查時載入系統內建 `gdiplus.dll` 驗證存在性，隨即呼叫 `FreeLibrary` 釋放。
+- **動態載入 DLL（`LoadLibraryW`）**：
+  - `src/env.rs`：啟動環境檢查載入系統內建 `gdiplus.dll` 驗證存在性，隨即 `FreeLibrary` 釋放。
+  - `src/fileinfo.rs`：離線載入系統內建 `wintrust.dll`（`WinVerifyTrust`，明確設定 `WTD_REVOCATION_CHECK_NONE | WTD_CACHE_ONLY_URL_RETRIEVAL` 確保**絕不觸發網路連線**）與 `crypt32.dll`（僅讀取簽章者名稱），查詢後立即完整釋放所有 Handle 與 DLL。
 - **COM 物件呼叫（`CoCreateInstance`）**：僅 `src/win32.rs` 具現化標準 `CLSID_SHELL_LINK`（`IShellLinkW` + `IPersistFile`），僅用於在使用者指定時於桌面建立 `.lnk` 捷徑，操作完成即以 RAII 釋放。
 
 ### 3. 子行程執行檢查：**通過（完全受控且需使用者確認）**
@@ -97,6 +100,6 @@ build.cmd
 
 | 目錄／路徑 | 用途 |
 | --- | --- |
-| `src\` | 所有 Rust 應用程式原始碼（10 支 `.rs` 模組） |
+| `src\` | 所有 Rust 應用程式原始碼（11 支 `.rs` 模組） |
 | `docs\` | 所有專案說明、異動、提示詞與安全稽核 `.md` 文件（根目錄僅保留必要之 `README.md` 與 `LICENSE`） |
 | `build\` | 編譯產出執行檔 `DesktopIcons_x64.exe`、校驗檔 `DesktopIcons_x64.exe.sha256`（以及執行時同目錄產生之 `DesktopIcons_x64.xml`） |

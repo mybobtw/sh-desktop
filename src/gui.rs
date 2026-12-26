@@ -1,7 +1,7 @@
 // 全自繪分層視窗 GUI（GDI+ 雙緩衝、Per-Monitor V2 動態 DPI 縮放、動態佈景主題、系統匣駐留與自動化排程）。
 
-use crate::cli::BUILD_VERSION;
 use crate::env::{is_win11, SHOW_EXISTING_MSG_NAME, WINDOW_CLASS_NAME};
+use crate::fileinfo::{SelfFileInfo, SignatureState};
 use crate::gdip::*;
 use crate::schedule::*;
 use crate::settings::*;
@@ -16,8 +16,8 @@ const HEADER_H: f32 = 48.0;
 const OPTION_H: f32 = 30.0;
 const LICENSE_TEXT: &str = include_str!("../LICENSE");
 const LICENSE_LINE_H: f32 = 19.0;
-const LICENSE_VIEW_TOP: f32 = 238.0;
-const LICENSE_VIEW_H: f32 = 158.0;
+const LICENSE_VIEW_TOP: f32 = 285.0;
+const LICENSE_VIEW_H: f32 = 114.0;
 const SCROLL_TRACK_X: f32 = 588.0;
 const SCROLL_TRACK_W: f32 = 10.0;
 const SCROLL_HIT_LEFT: f32 = 582.0;
@@ -56,6 +56,7 @@ enum WidgetKind {
     MinPlus,
     RunNow,
     Link,
+    CopySha256,
     SelectAll,
     ClearAll,
     Ok,
@@ -120,6 +121,8 @@ struct AppState {
     sched: ScheduleConfig,
     summary_text: String,
     clock_text: String,
+    file_info: SelfFileInfo,
+    copied_sha_ticks: u8,
     license_lines: Vec<String>,
     license_scroll: f32,
     scroll_dragging: bool,
@@ -179,6 +182,8 @@ impl AppState {
             sched,
             summary_text: String::new(),
             clock_text: format_clock(),
+            file_info: SelfFileInfo::inspect_current_exe(),
+            copied_sha_ticks: 0,
             license_lines: Vec::new(),
             license_scroll: 0.0,
             scroll_dragging: false,
@@ -758,6 +763,12 @@ impl AppState {
                     open_url(self.hwnd, url);
                 }
             }
+            WidgetKind::CopySha256 => {
+                if set_clipboard_text(self.hwnd, &self.file_info.sha256) {
+                    self.copied_sha_ticks = 2;
+                    self.render();
+                }
+            }
             WidgetKind::SelectAll | WidgetKind::ClearAll => {
                 let set_val = kind == WidgetKind::SelectAll;
                 for i in 0..self.widgets.len() {
@@ -963,17 +974,17 @@ impl AppState {
                 false,
             );
         } else if self.tab == 4 {
-            // 版權頁籤：使用說明／推廣網站／專案網址／開源授權 + MIT License 可捲動全文
-            let header_card = map_rect(34.0, 108.0, 572.0, 114.0, s);
+            // 版權頁籤：使用說明／連結／授權／檔案資訊／數位簽章／即時 SHA-256 + MIT License 捲動全文
+            let header_card = map_rect(34.0, 104.0, 572.0, 168.0, s);
             g.fill_round(pal.license_card_bg, header_card, 10.0 * s);
             g.border_round(pal.license_card_border, header_card, 10.0 * s);
 
-            draw_label(&g, res, "使用說明：", map_rect(46.0, 114.0, 74.0, 24.0, s), pal.text_secondary, false, false, None, false);
+            draw_label(&g, res, "使用說明：", map_rect(46.0, 109.0, 74.0, 22.0, s), pal.text_secondary, false, false, None, false);
             draw_label(
                 &g,
                 res,
                 "所有檔案依 MIT License 自由使用、修改與散佈，歡迎推廣，形式不限。",
-                map_rect(120.0, 114.0, 476.0, 24.0, s),
+                map_rect(120.0, 109.0, 476.0, 22.0, s),
                 pal.text_primary,
                 false,
                 false,
@@ -981,30 +992,18 @@ impl AppState {
                 false,
             );
 
-            draw_label(&g, res, "推廣網站：", map_rect(46.0, 140.0, 74.0, 24.0, s), pal.text_secondary, false, false, None, false);
-            draw_label(
-                &g,
-                res,
-                &format!("版本 {BUILD_VERSION}"),
-                map_rect(396.0, 140.0, 200.0, 24.0, s),
-                pal.text_muted,
-                false,
-                false,
-                Some(pal.accent_num),
-                false,
-            );
+            draw_label(&g, res, "推廣網站：", map_rect(46.0, 133.0, 74.0, 22.0, s), pal.text_secondary, false, false, None, false);
+            draw_label(&g, res, "專案網址：", map_rect(294.0, 133.0, 74.0, 22.0, s), pal.text_secondary, false, false, None, false);
 
-            draw_label(&g, res, "專案網址：", map_rect(46.0, 166.0, 74.0, 24.0, s), pal.text_secondary, false, false, None, false);
-
-            draw_label(&g, res, "開源授權：", map_rect(46.0, 192.0, 74.0, 24.0, s), pal.text_secondary, false, false, None, false);
-            let badge = map_rect(120.0, 193.0, 96.0, 22.0, s);
+            draw_label(&g, res, "開源授權：", map_rect(46.0, 157.0, 74.0, 22.0, s), pal.text_secondary, false, false, None, false);
+            let badge = map_rect(120.0, 157.0, 96.0, 22.0, s);
             g.fill_round(pal.license_badge_bg, badge, 11.0 * s);
             draw_label(&g, res, "MIT License", badge, pal.license_badge_text, true, true, None, true);
             draw_label(
                 &g,
                 res,
                 "，Copyright (c) 2026 mybobtw",
-                map_rect(220.0, 192.0, 360.0, 24.0, s),
+                map_rect(220.0, 157.0, 360.0, 22.0, s),
                 pal.text_primary,
                 false,
                 false,
@@ -1012,8 +1011,52 @@ impl AppState {
                 false,
             );
 
+            draw_label(&g, res, "檔案資訊：", map_rect(46.0, 182.0, 74.0, 22.0, s), pal.text_secondary, false, false, None, false);
+            draw_label(
+                &g,
+                res,
+                &self.file_info.summary_line_zh(),
+                map_rect(120.0, 182.0, 476.0, 22.0, s),
+                pal.text_primary,
+                false,
+                false,
+                Some(pal.accent_num),
+                false,
+            );
+
+            draw_label(&g, res, "數位簽章：", map_rect(46.0, 206.0, 74.0, 22.0, s), pal.text_secondary, false, false, None, false);
+            let (sig_bg, sig_fg) = match self.file_info.sig_state {
+                SignatureState::Valid => pal.chip_on,
+                SignatureState::Untrusted => pal.chip_pending,
+                SignatureState::NotSigned | SignatureState::Unknown => pal.chip_off,
+                SignatureState::Invalid => (pal.btn_cancel.with_alpha(45), pal.btn_cancel),
+            };
+            let sig_pill = map_rect(120.0, 206.0, 474.0, 22.0, s);
+            g.fill_round(sig_bg, sig_pill, 11.0 * s);
+            draw_label(
+                &g,
+                res,
+                &self.file_info.sig_display_zh(),
+                map_rect(130.0, 206.0, 456.0, 22.0, s),
+                sig_fg,
+                false,
+                false,
+                None,
+                !pal.is_light,
+            );
+
+            draw_label(&g, res, "SHA-256：", map_rect(46.0, 232.0, 74.0, 22.0, s), pal.text_secondary, false, false, None, false);
+            let sha = &self.file_info.sha256;
+            let (sha_top, sha_bot) = if sha.len() >= 64 {
+                (&sha[..32], &sha[32..])
+            } else {
+                (sha.as_str(), "")
+            };
+            draw_label(&g, res, sha_top, map_rect(120.0, 231.0, 350.0, 18.0, s), pal.accent_num, false, false, None, false);
+            draw_label(&g, res, sha_bot, map_rect(120.0, 249.0, 350.0, 18.0, s), pal.accent_num, false, false, None, false);
+
             // MIT License 全文框
-            let box_rect = map_rect(34.0, 230.0, 572.0, 174.0, s);
+            let box_rect = map_rect(34.0, 278.0, 572.0, 128.0, s);
             g.fill_round(pal.scroll_box_bg, box_rect, 10.0 * s);
             g.border_round(pal.border, box_rect, 10.0 * s);
 
@@ -1280,6 +1323,21 @@ impl AppState {
                 g.border_round(pal.stepper_border.fade(enabled), r, 8.0 * s);
                 draw_label(g, res, w.text, r, pal.stepper_text.fade(enabled), true, true, None, !pal.is_light);
             }
+            WidgetKind::CopySha256 => {
+                let c = if self.copied_sha_ticks > 0 {
+                    pal.btn_ok
+                } else {
+                    pal.btn_run_now
+                };
+                let label = if self.copied_sha_ticks > 0 {
+                    "已複製 ✓"
+                } else {
+                    w.text
+                };
+                g.fill_round(c.fade(enabled), r, 8.0 * s);
+                draw_overlay(g, r, s, false, over, down);
+                draw_label(g, res, label, r, pal.btn_text.fade(enabled), false, true, None, true);
+            }
             _ => {
                 let c = match w.kind {
                     WidgetKind::SelectAll => pal.btn_select_all,
@@ -1439,9 +1497,10 @@ fn build_widgets() -> Vec<Widget> {
     add(WidgetKind::MinPlus, 0, 3, 424.0, 284.0, 32.0, 30.0, "+");
     add(WidgetKind::RunNow, 0, 3, 520.0, 284.0, 86.0, 30.0, "立即執行");
 
-    // 頁籤 4 版權超連結
-    add(WidgetKind::Link, 0, 4, 120.0, 140.0, 190.0, 24.0, LINK_URLS[0]);
-    add(WidgetKind::Link, 1, 4, 120.0, 166.0, 236.0, 24.0, LINK_URLS[1]);
+    // 頁籤 4 版權超連結與複製 SHA-256 按鈕
+    add(WidgetKind::Link, 0, 4, 120.0, 133.0, 166.0, 22.0, LINK_URLS[0]);
+    add(WidgetKind::Link, 1, 4, 368.0, 133.0, 226.0, 22.0, LINK_URLS[1]);
+    add(WidgetKind::CopySha256, 0, 4, 480.0, 235.0, 114.0, 28.0, "複製 SHA-256");
 
     // 底部按鈕列
     add(WidgetKind::SelectAll, 0, -1, 20.0, 464.0, 84.0, 36.0, "全選");
@@ -1718,6 +1777,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, w_param: WPARAM, l_par
             if w_param == TIMER_SCHED_ID {
                 let triggered = app.sched.check_and_run_if_due();
                 app.clock_text = format_clock();
+                if app.copied_sha_ticks > 0 {
+                    app.copied_sha_ticks -= 1;
+                }
                 if triggered {
                     app.refresh_status_data();
                     if IsWindowVisible(hwnd) == 0 {

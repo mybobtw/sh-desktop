@@ -1,6 +1,7 @@
 // 命令列介面（CLI）：參數解析、驗證、系統寫入與狀態查詢。
 
 use crate::config::AppConfig;
+use crate::fileinfo::SelfFileInfo;
 use crate::schedule::ScheduleConfig;
 use crate::settings::*;
 use std::collections::BTreeMap;
@@ -15,7 +16,8 @@ Usage: DesktopIcons_x64.exe [options]
   --show <items>      Show items (comma-separated)
   --hide <items>      Hide items (comma-separated)
   --set <name=value>  Set an option (comma-separated, see below)
-  --version, -v       Show the product version
+  --version, -v       Show version, file info, signature status, and SHA-256
+  --info, -i          Show detailed file info, signature status, and SHA-256
   --quiet, -q         Suppress hints after a change (errors and --status output are still shown)
   --scope <user|all>  Desktop shortcut scope: current user (default) or all users (needs admin)
   --help, -h, -?, /?  Show this help
@@ -62,9 +64,18 @@ pub fn is_info_only(args: &[String]) -> bool {
     args.iter().any(|a| {
         matches!(
             a.to_ascii_lowercase().as_str(),
-            "--help" | "-h" | "-?" | "/?" | "--version" | "-v"
+            "--help" | "-h" | "-?" | "/?" | "--version" | "-v" | "--info" | "-i"
         )
     })
+}
+
+fn print_file_info() {
+    let info = SelfFileInfo::inspect_current_exe();
+    println!("DesktopIcons_x64 {}", info.version);
+    println!("File:      {} ({}, {})", info.file_name, info.size_display(), info.arch);
+    println!("Signature: {}", info.sig_display_en());
+    println!("SHA-256:   {}", info.sha256);
+    println!("License:   MIT License, Copyright (c) 2026 mybobtw");
 }
 
 pub fn run_cli(args: &[String]) -> i32 {
@@ -82,8 +93,8 @@ pub fn run_cli(args: &[String]) -> i32 {
                 println!("{USAGE}");
                 return 0;
             }
-            "--version" | "-v" => {
-                println!("DesktopIcons_x64 {BUILD_VERSION}");
+            "--version" | "-v" | "--info" | "-i" => {
+                print_file_info();
                 return 0;
             }
             "--status" | "-s" => {

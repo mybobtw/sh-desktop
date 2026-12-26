@@ -38,7 +38,7 @@
 | 桌面捷徑 | 青藍色 | 6 個桌面捷徑；頂端可選「目前使用者」或「所有使用者」 |
 | 工作列/總管 | 淡紫色 | 6 個工作列下拉選單（僅 Windows 11），以及「磁碟機代號位置」下拉選單 |
 | 排程／系統 | 翠綠色 | 啟用每日／每週指定時間自動套用、開機自動啟動、立即執行測試與狀態摘要 |
-| 版權 | 玫瑰粉 | 使用說明、可點擊推廣網站（`https://web.ija.one`）與專案網址（`https://github.com/mybobtw`）、`MIT License` 完整條款（支援滑鼠拖曳捲軸、滾輪與方向鍵捲動） |
+| 版權 | 玫瑰粉 | 使用說明、可點擊推廣／專案網址、`MIT License` 授權、**即時檔案資訊／數位簽章狀態／完整 SHA-256（含一鍵複製按鈕）**與可滑鼠拖曳捲動之完整條款 |
 
 ### 排程、系統匣、開機自動啟動與 XML 設定檔
 
@@ -72,7 +72,8 @@ DesktopIcons_x64.exe [options]
 | `--hide <items>` | 隱藏／停用指定項目（逗號分隔） |
 | `--set <name=value,...>` | 設定下拉式選項（逗號分隔，見「工作列選項」與「檔案總管選項」） |
 | `--scope <user\|all>` | 桌面捷徑的範圍：`user` 目前使用者（預設）、`all` 所有使用者（`C:\Users\Public\Desktop`，需系統管理員） |
-| `--version`、`-v` | 顯示產品版本（建置時間戳記，格式 `YYYYMMDD_HHMMSS`） |
+| `--version`、`-v` | 顯示版本、檔案資訊、數位簽章狀態與即時 SHA-256 |
+| `--info`、`-i` | 同上，顯示詳細檔案資訊、數位簽章狀態、授權與即時 SHA-256 |
 | `--quiet`、`-q` | 變更後不顯示提示（錯誤訊息與 `--status` 輸出不受影響） |
 | `--help`、`-h`、`-?`、`/?` | 顯示用法 |
 
@@ -161,10 +162,10 @@ DesktopIcons_x64.exe --set align=left,combine=never,drive-letters=before -q -s
 | 項目 | 內容 |
 | --- | --- |
 | 執行檔 | `build\DesktopIcons_x64.exe`（PE x64，靜態 CRT） |
-| 檔案版本／產品版本 | `20261226_221650`（`YYYYMMDD_HHMMSS`，每次建置自動更新） |
-| 檔案大小 | `463,360 bytes`（約 `452.5 KB`） |
-| 數位簽章狀態 | `NotSigned`（未簽章；絕不將任何憑證或私鑰存放於專案或上傳至公開網路） |
-| SHA-256 | `b0dbdc0d383d848c881d91b7ecff413e25d5ff1a167f519f61ca14ed0d2a0833` |
+| 檔案版本／產品版本 | `20261226_223025`（`YYYYMMDD_HHMMSS`，每次建置自動更新） |
+| 檔案大小 | `483,144 bytes`（約 `471.8 KB`） |
+| 數位簽章 | 已簽章（Authenticode SHA-256，自簽憑證 `CN=DesktopIcons_x64 (self-signed)` + DigiCert RFC 3161 時間戳記；憑證僅存本機憑證庫，絕不上傳公開網路） |
+| SHA-256 | `cab3fe8628e0e0a2fdabc6a65d2c540f4a9838a88ef1f3d1ead306010074ef7d` |
 | 安全稽核 | 經靜態安全與木馬行為稽核確認無任何木馬、後門或異常網路連線（詳見 [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)） |
 
 驗證雜湊值：

@@ -229,4 +229,10 @@
   - 新增 `docs/SECURITY_AUDIT.md`，記錄完整木馬行為靜態安全稽核結果（確認無任何木馬、後門或背景網路行為）、檔案資訊、簽章狀態（`NotSigned`）與 `SHA-256` 雜湊值。
   - 強化 `.gitignore`，全面封鎖憑證、私鑰與機敏檔案（`*.pfx`、`*.p12`、`*.pem`、`*.key`、`.env`、`*secret*`、`*credential*` 等）避免上傳至任何公開網路。
   - 更新 `build.cmd`（標準 CRLF 純英文註解），建置完成自動產出 `build\DesktopIcons_x64.exe.sha256` 並支援透過本機環境變數 `CODESIGN_THUMBPRINT` 進行本機憑證庫 Authenticode 簽章。
+- **程式內建即時檔案資訊、數位簽章狀態與 SHA-256 顯示**：
+  - 新增 `src/fileinfo.rs`：純 Rust FIPS 180-4 SHA-256 即時雜湊計算、檔案版本／大小／架構查詢，以及離線 `WinVerifyTrust` + `CryptQueryObject` 數位簽章狀態與簽章者查詢（禁用網路吊銷檢查以維持零背景網路連線）。
+  - GUI「版權」頁籤新增顯示「檔案資訊」「數位簽章狀態（依狀態分色）」與「完整 64 碼 SHA-256（含『複製 SHA-256』一鍵複製按鈕）」。
+  - CLI `--version` / `-v` 與新增的 `--info` / `-i` 同步輸出版本、檔案大小與架構、簽章狀態、即時 SHA-256 與授權資訊。
+- **Authenticode 程式碼數位簽章**：
+  - 於本機 Windows 個人憑證庫（`Cert:\CurrentUser\My`）建立專案專屬自簽程式碼簽章憑證 `CN=DesktopIcons_x64 (self-signed)`（不匯出、不上傳任何憑證或私鑰），並以 `signtool.exe` 完成 SHA-256 數位簽章及 DigiCert RFC 3161 時間戳記；`build.cmd` 同步支援自動查找本機憑證庫完成簽章。
 

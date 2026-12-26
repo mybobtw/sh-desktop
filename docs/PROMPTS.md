@@ -7,7 +7,7 @@
 | 名稱 | `DesktopIcons_x64`（資料夾 `sh-desktop_ag`） |
 | 用途 | Windows 桌面圖示、副檔名、經典右鍵選單、桌面捷徑、工作列、磁碟機代號位置、自動化排程、系統匣常駐與佈景主題設定（GUI + CLI） |
 | 語言／目標 | **Rust（2021 edition）**、`x86_64-pc-windows-msvc`（64 位元原生、靜態 CRT、零外部 crate） |
-| 原始碼 | `src/main.rs`、`src/win32.rs`、`src/gdip.rs`、`src/env.rs`、`src/settings.rs`、`src/schedule.rs`、`src/config.rs`、`src/theme.rs`、`src/cli.rs`、`src/gui.rs` |
+| 原始碼 | `src/main.rs`、`src/win32.rs`、`src/gdip.rs`、`src/env.rs`、`src/settings.rs`、`src/schedule.rs`、`src/config.rs`、`src/theme.rs`、`src/fileinfo.rs`、`src/cli.rs`、`src/gui.rs` |
 | 建置組態 | `Cargo.toml`、`build.rs`、`build.cmd`、`.cargo/config.toml`、`app.manifest` |
 | 圖示與資源 | `user.svg`、`user.ico`、`logo.png` |
 | 建置產出 | `build.cmd` → `build\DesktopIcons_x64.exe`（單一執行檔，免安裝 `.NET` 與 `VC++ Redistributable`） |
@@ -92,6 +92,9 @@
     - **推廣網站**：可點擊超連結 `https://web.ija.one`（右側並列顯示建置版本 `YYYYMMDD_HHMMSS`）。
     - **專案網址**：可點擊超連結 `https://github.com/mybobtw`。
     - **開源授權**：`MIT License` 徽章 + `，Copyright (c) 2026 mybobtw`。
+    - **檔案資訊**：即時顯示執行檔名稱、版本號、架構（`x64`）與大小（KB）。
+    - **數位簽章**：透過離線 `WinVerifyTrust` / `CryptQueryObject` 即時顯示簽章狀態（有效受信任／自簽未受信任／未簽章／無效）與簽章者名稱。
+    - **SHA-256**：即時以純 Rust FIPS 180-4 計算並完整顯示 64 碼雜湊值，右側附「複製 SHA-256」一鍵複製按鈕（複製後顯示「已複製 ✓」）。
     - 超連結懸停自動切換手形游標（`IDC_HAND`），點擊以 `ShellExecuteW` 開啟系統預設瀏覽器。
   - 下方 `MIT License` 完整條文捲動區：
     - 直接內嵌根目錄 `LICENSE` 完整條文並依視窗寬度與 DPI 自動斷字折行（14px 等寬字型）。
@@ -268,3 +271,6 @@
    .刪除不必要的檔案
    .commit and push github , release
    ```
+90. `22:26` 程式有加入簽章資訊？
+91. `22:27` 同時在程式 GUI「版權」頁籤（或 CLI）加入顯示「數位簽章狀態、檔案資訊與即時計算之 SHA-256」。
+92. `22:35` Signature

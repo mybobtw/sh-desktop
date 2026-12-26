@@ -451,8 +451,15 @@ pub const STRING_FORMAT_FLAGS_MEASURE_TRAILING_SPACES: i32 = 0x0000_0800;
 
 // ---- 外部系統函式庫宣告 ----
 
+pub const GMEM_MOVEABLE: UINT = 0x0002;
+pub const CF_UNICODETEXT: UINT = 13;
+
 #[link(name = "kernel32")]
 extern "system" {
+    pub fn GlobalAlloc(uFlags: UINT, dwBytes: usize) -> HGLOBAL;
+    pub fn GlobalLock(hMem: HGLOBAL) -> *mut c_void;
+    pub fn GlobalUnlock(hMem: HGLOBAL) -> BOOL;
+    pub fn GlobalFree(hMem: HGLOBAL) -> HGLOBAL;
     pub fn GetModuleHandleW(lpModuleName: *const u16) -> HMODULE;
     pub fn GetProcAddress(hModule: HMODULE, lpProcName: *const u8) -> *const c_void;
     pub fn GetLastError() -> DWORD;
@@ -569,6 +576,10 @@ extern "system" {
         prcRect: *const RECT,
     ) -> BOOL;
     pub fn DestroyMenu(hMenu: HMENU) -> BOOL;
+    pub fn OpenClipboard(hWndNewOwner: HWND) -> BOOL;
+    pub fn EmptyClipboard() -> BOOL;
+    pub fn SetClipboardData(uFormat: UINT, hMem: HANDLE) -> HANDLE;
+    pub fn CloseClipboard() -> BOOL;
 }
 
 #[link(name = "gdi32")]
@@ -937,6 +948,37 @@ pub fn show_msg_box(hwnd: HWND, text: &str, caption: &str, flags: UINT) -> i32 {
     let wt = to_wide(text);
     let wc = to_wide(caption);
     unsafe { MessageBoxW(hwnd, wt.as_ptr(), wc.as_ptr(), flags) }
+}
+
+pub fn set_clipboard_text(hwnd: HWND, text: &str) -> bool {
+    let w = to_wide(text);
+    let bytes = w.len() * std::mem::size_of::<u16>();
+    unsafe {
+        if OpenClipboard(hwnd) == 0 {
+            return false;
+        }
+        EmptyClipboard();
+        let hmem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if hmem.is_null() {
+            CloseClipboard();
+            return false;
+        }
+        let dst = GlobalLock(hmem) as *mut u16;
+        if dst.is_null() {
+            GlobalFree(hmem);
+            CloseClipboard();
+            return false;
+        }
+        ptr::copy_nonoverlapping(w.as_ptr(), dst, w.len());
+        GlobalUnlock(hmem);
+        if SetClipboardData(CF_UNICODETEXT, hmem).is_null() {
+            GlobalFree(hmem);
+            CloseClipboard();
+            return false;
+        }
+        CloseClipboard();
+        true
+    }
 }
 
 pub fn get_known_folder(rfid: &GUID) -> Option<String> {
